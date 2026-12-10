@@ -1,0 +1,6 @@
+{
+  "name": "Aprendo Kids — Aprende Jugando",
+  "description": "Plataforma educativa interactiva de lectoescritura, matemáticas, tablas, fracciones, medidas, dinero colombiano y UNO de las 4 operaciones para niños.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
