@@ -10,12 +10,13 @@ import {
   Users,
   Volume2,
 } from 'lucide-react';
+import { MascotSvg } from '../components/MascotSvg';
 import {
   createOfficialUnoDeck,
   UnoCard,
   UnoColor,
 } from '../data/mathAndBonusesData';
-import { KidProfile } from '../types/aprendo';
+import { KidProfile, MascotId } from '../types/aprendo';
 import { playSfx, speakSpanish } from '../utils/audio';
 
 type UnoMode = 'bots' | 'pass';
@@ -24,6 +25,7 @@ type UnoPhase = 'MENU' | 'PLAYING' | 'SOLVE_CARD' | 'CHOOSE_COLOR' | 'PASS_CURTA
 interface UnoPlayer {
   id: string;
   name: string;
+  mascot: MascotId;
   isBot: boolean;
   hand: UnoCard[];
   saidUno: boolean;
@@ -171,6 +173,8 @@ export const UnoWorld: React.FC<UnoWorldProps> = ({ profile, onAward }) => {
   const startNewGame = () => {
     const fullDeck = shuffleDeck(createOfficialUnoDeck());
     const botNames = ['Bot Búho', 'Bot Abeja', 'Bot Tortuga'];
+    const botMascots: MascotId[] = ['buho', 'abeja', 'tortuga'];
+    const passMascots: MascotId[] = [profile.mascot, 'leon', 'ballena', 'oso'];
     const initialPlayers: UnoPlayer[] = [];
 
     for (let i = 0; i < playerCount; i++) {
@@ -183,6 +187,12 @@ export const UnoWorld: React.FC<UnoWorldProps> = ({ profile, onAward }) => {
               ? profile.name
               : botNames[i - 1]
             : passNames[i] || `Jugador ${i + 1}`,
+        mascot:
+          mode === 'bots'
+            ? i === 0
+              ? profile.mascot
+              : botMascots[i - 1]
+            : passMascots[i],
         isBot: mode === 'bots' && i > 0,
         hand,
         saidUno: false,
@@ -599,15 +609,18 @@ export const UnoWorld: React.FC<UnoWorldProps> = ({ profile, onAward }) => {
           {players.map((p, idx) => (
             <div
               key={p.id}
-              className={`px-4 py-2.5 rounded-xl border transition-colors ${
+              className={`px-3.5 py-2.5 rounded-xl border transition-colors ${
                 idx === currentIdx
                   ? 'bg-white text-slate-900 border-yellow-300'
                   : 'bg-black/25 text-white border-white/15'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-bold truncate">{p.name}</span>
-                <span className="font-mono text-xs font-bold tabular-nums">
+                <div className="flex items-center gap-2 min-w-0">
+                  <MascotSvg mascot={p.mascot} className="w-7 h-7 shrink-0" />
+                  <span className="text-sm font-bold truncate">{p.name}</span>
+                </div>
+                <span className="font-mono text-xs font-bold tabular-nums shrink-0">
                   {p.hand.length} {p.hand.length === 1 ? 'carta' : 'cartas'}
                 </span>
               </div>

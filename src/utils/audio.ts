@@ -1,6 +1,8 @@
 let audioCtx: AudioContext | null = null;
 let currentAudioEl: HTMLAudioElement | null = null;
 let speakSeq = 0;
+let musicInterval: number | null = null;
+let musicStep = 0;
 
 const clientWavCache = new Map<string, string>();
 const MAX_CLIENT_CACHE = 100;
@@ -21,6 +23,65 @@ function getAudioContext(): AudioContext | null {
 }
 
 export type SfxType = 'pop' | 'success' | 'tryAgain' | 'fanfare' | 'card' | 'uno';
+
+export function playClickSound(enabled: boolean): void {
+  if (!enabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(620, now);
+  gain.gain.setValueAtTime(0.04, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.055);
+}
+
+const MELODY_NOTES = [
+  523.25, 587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 0,
+  659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25, 0,
+  587.33, 659.25, 783.99, 659.25, 523.25, 587.33, 659.25, 0,
+  783.99, 659.25, 587.33, 523.25, 440.0, 523.25, 523.25, 0,
+];
+
+export function setBackgroundMusic(playing: boolean): void {
+  if (!playing) {
+    if (musicInterval !== null) {
+      window.clearInterval(musicInterval);
+      musicInterval = null;
+    }
+    return;
+  }
+  if (musicInterval !== null) return;
+
+  const tick = () => {
+    const ctx = getAudioContext();
+    if (!ctx || ctx.state !== 'running') return;
+    const freq = MELODY_NOTES[musicStep % MELODY_NOTES.length];
+    musicStep += 1;
+    if (freq > 0) {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.032, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.36);
+    }
+  };
+
+  tick();
+  musicInterval = window.setInterval(tick, 420);
+}
 
 export function playSfx(type: SfxType, enabled: boolean): void {
   if (!enabled) return;

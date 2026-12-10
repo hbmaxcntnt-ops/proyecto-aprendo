@@ -17,9 +17,23 @@
     text-wrap: balance;
   }
 
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+}
+
+.reduced-motion *,
+.reduced-motion *::before,
+.reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -37,10 +51,12 @@
   .no-print {
     display: none !important;
   }
+  .print-only-card,
   .print-certificate {
     box-shadow: none !important;
-    border: 2px solid #0f172a !important;
+    border: none !important;
     margin: 0 auto !important;
+    padding: 0 !important;
     width: 100% !important;
     max-width: 100% !important;
   }

@@ -6,15 +6,18 @@ import {
   HelpCircle,
   Palette,
   PenTool,
+  RefreshCw,
   Sparkles,
+  Star,
   Volume2,
 } from 'lucide-react';
 import { DrawingCanvas } from '../components/DrawingCanvas';
-import { CurriculumPicture } from '../components/MascotSvg';
+import { CurriculumPicture, MascotSpeechBubble } from '../components/MascotSvg';
 import {
   ALPHABET_CARDS,
   COLORING_TEMPLATES,
   SHORT_STORIES,
+  SYLLABLE_COUNT_ITEMS,
   SYLLABLE_FAMILIES,
   TRACE_TEMPLATES,
   WORD_GAME_ITEMS,
@@ -22,8 +25,10 @@ import {
 } from '../data/lectoescrituraData';
 import { KidProfile } from '../types/aprendo';
 import { playSfx, speakSpanish } from '../utils/audio';
+import { buildIndexDeck, shuffleArray } from '../utils/questionPool';
 
 type LectoTab = 'trazos' | 'abecedario' | 'silabas' | 'sopa' | 'lecturas' | 'colorear';
+type SyllableGameMode = 'completa' | 'cuenta';
 
 interface LectoescrituraWorldProps {
   profile: KidProfile;
@@ -44,25 +49,73 @@ export const LectoescrituraWorld: React.FC<LectoescrituraWorldProps> = ({
   const [traceFeedback, setTraceFeedback] = useState<string | null>(null);
   const activeTrace = TRACE_TEMPLATES[selectedTraceIdx];
 
-  // Tab 2: Abecedario & Vocales
+  // Tab 2: Abecedario & Vocales (shuffled non-repeating deck)
   const [selectedLetter, setSelectedLetter] = useState(ALPHABET_CARDS[0]);
-  const [quizIdx, setQuizIdx] = useState(0);
+  const [letterDeck, setLetterDeck] = useState<number[]>(() =>
+    buildIndexDeck(ALPHABET_CARDS.length)
+  );
   const [quizFeedback, setQuizFeedback] = useState<'ok' | 'retry' | null>(null);
 
-  const letterQuiz = useMemo(() => {
-    const target = ALPHABET_CARDS[(quizIdx * 3) % ALPHABET_CARDS.length];
-    const distractors = ALPHABET_CARDS.filter((c) => c.letter !== target.letter)
-      .slice((quizIdx * 2) % 14, ((quizIdx * 2) % 14) + 3);
-    const options = [target, ...distractors].sort((a, b) => a.letter.localeCompare(b.letter));
-    return { target, options };
-  }, [quizIdx]);
+  const currentLetterIdx = letterDeck[0] ?? 0;
 
-  // Tab 3: Sílabas y Palabras
+  const advanceLetterQuiz = () => {
+    setLetterDeck((prev) => {
+      const last = prev[0];
+      const rest = prev.slice(1);
+      return rest.length > 0 ? rest : buildIndexDeck(ALPHABET_CARDS.length, last);
+    });
+    setQuizFeedback(null);
+  };
+
+  const letterQuiz = useMemo(() => {
+    const target = ALPHABET_CARDS[currentLetterIdx];
+    const distractors = shuffleArray(
+      ALPHABET_CARDS.filter((c) => c.letter !== target.letter)
+    ).slice(0, 3);
+    const options = shuffleArray([target, ...distractors]);
+    return { target, options };
+  }, [currentLetterIdx]);
+
+  // Tab 3: Sílabas y Palabras (non-repeating shuffled decks + 2 kid-friendly games)
   const [familyIdx, setFamilyIdx] = useState(0);
-  const [wordIdx, setWordIdx] = useState(0);
+  const [syllableGameMode, setSyllableGameMode] = useState<SyllableGameMode>('completa');
+  const [wordDeck, setWordDeck] = useState<number[]>(() =>
+    buildIndexDeck(WORD_GAME_ITEMS.length)
+  );
   const [wordStatus, setWordStatus] = useState<'idle' | 'ok' | 'retry'>('idle');
+  const [countDeck, setCountDeck] = useState<number[]>(() =>
+    buildIndexDeck(SYLLABLE_COUNT_ITEMS.length)
+  );
+  const [countStatus, setCountStatus] = useState<'idle' | 'ok' | 'retry'>('idle');
+
   const activeFamily = SYLLABLE_FAMILIES[familyIdx];
-  const activeWordGame = WORD_GAME_ITEMS[wordIdx % WORD_GAME_ITEMS.length];
+  const currentWordIdx = wordDeck[0] ?? 0;
+  const activeWordGame = WORD_GAME_ITEMS[currentWordIdx];
+  const shuffledWordOptions = useMemo(
+    () => shuffleArray(activeWordGame.distractorSyllables),
+    [activeWordGame]
+  );
+
+  const currentCountIdx = countDeck[0] ?? 0;
+  const activeCountItem = SYLLABLE_COUNT_ITEMS[currentCountIdx];
+
+  const advanceWordGame = () => {
+    setWordDeck((prev) => {
+      const last = prev[0];
+      const rest = prev.slice(1);
+      return rest.length > 0 ? rest : buildIndexDeck(WORD_GAME_ITEMS.length, last);
+    });
+    setWordStatus('idle');
+  };
+
+  const advanceCountGame = () => {
+    setCountDeck((prev) => {
+      const last = prev[0];
+      const rest = prev.slice(1);
+      return rest.length > 0 ? rest : buildIndexDeck(SYLLABLE_COUNT_ITEMS.length, last);
+    });
+    setCountStatus('idle');
+  };
 
   // Tab 4: Sopa de Letras
   const [wsIdx, setWsIdx] = useState(0);
@@ -82,7 +135,6 @@ export const LectoescrituraWorld: React.FC<LectoescrituraWorldProps> = ({
   const [colorSavedMsg, setColorSavedMsg] = useState<string | null>(null);
   const activeColoring = COLORING_TEMPLATES[colorIdx];
 
-  // Helpers for Word Search found cell coordinates
   const foundCellKeys = useMemo(() => {
     const keys = new Set<string>();
     for (const p of activeWs.placements) {
@@ -115,7 +167,6 @@ export const LectoescrituraWorld: React.FC<LectoescrituraWorldProps> = ({
       return;
     }
 
-    // Check if selection matches any unfound placement (start->end or end->start)
     let matchedWord: string | null = null;
     for (const p of activeWs.placements) {
       if (wsFoundWords.includes(p.word)) continue;
@@ -223,7 +274,7 @@ export const LectoescrituraWorld: React.FC<LectoescrituraWorldProps> = ({
                   }
                   onAward(`lecto_${activeTrace.id}`, 2);
                   playSfx('success', profile.sfxEnabled);
-                  setTraceFeedback('¡Excelente trazo! Sumaste +2 estrellas.');
+                  setTraceFeedback(`¡Excelente trazo, ${profile.name}! Sumaste +2 estrellas.`);
                   speakSpanish('¡Excelente trazo!', profile.voiceEnabled);
                 }}
                 className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg bg-sky-600 text-white hover:bg-sky-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
@@ -273,11 +324,9 @@ export const LectoescrituraWorld: React.FC<LectoescrituraWorldProps> = ({
       {tab === 'abecedario' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <h2 className="text-xl font-bold text-slate-900">Abecedario ilustrado</h2>
-                <p className="text-sm text-slate-600">Toca cualquier letra para escuchar su sonido y su palabra.</p>
-              </div>
+            <div>
+              <h2 className="text-xl font-bold text-slate-900">Abecedario ilustrado</h2>
+              <p className="text-sm text-slate-600">Toca cualquier letra para escuchar su sonido y ver su dibujo.</p>
             </div>
 
             <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
@@ -306,8 +355,10 @@ export const LectoescrituraWorld: React.FC<LectoescrituraWorldProps> = ({
               })}
             </div>
 
-            <div className="flex items-center gap-6 p-5 rounded-xl border border-slate-200 bg-slate-50">
-              <CurriculumPicture picture={selectedLetter.picture} className="w-20 h-20 shrink-0" />
+            <div className="flex items-center gap-6 p-5 rounded-2xl border border-slate-200 bg-sky-50/50">
+              <div className="p-3 rounded-2xl bg-white border border-slate-200 shrink-0">
+                <CurriculumPicture picture={selectedLetter.picture} className="w-20 h-20" />
+              </div>
               <div className="space-y-1">
                 <div className="text-xs text-slate-500">
                   {selectedLetter.vowelStart ? 'Vocal' : 'Consonante'} · Letra {selectedLetter.letter}
@@ -333,22 +384,37 @@ export const LectoescrituraWorld: React.FC<LectoescrituraWorldProps> = ({
                 <h3 className="text-lg font-bold text-slate-900">¿Con qué letra empieza?</h3>
                 <p className="text-sm text-slate-600">Observa el dibujo y elige su letra inicial.</p>
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  speakSpanish(`¿Con qué letra empieza ${letterQuiz.target.word}?`, profile.voiceEnabled)
-                }
-                className="p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
-                aria-label="Escuchar palabra"
-              >
-                <Volume2 className="w-4 h-4 text-sky-600" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    speakSpanish(`¿Con qué letra empieza ${letterQuiz.target.word}?`, profile.voiceEnabled)
+                  }
+                  className="p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
+                  aria-label="Escuchar palabra"
+                >
+                  <Volume2 className="w-4 h-4 text-sky-600" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    advanceLetterQuiz();
+                    playSfx('pop', profile.sfxEnabled);
+                  }}
+                  className="p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
+                  aria-label="Otro dibujo"
+                >
+                  <RefreshCw className="w-4 h-4 text-slate-600" />
+                </button>
+              </div>
             </div>
 
-            <div className="flex flex-col items-center justify-center py-6 rounded-xl border border-slate-200 bg-slate-50 gap-2">
-              <CurriculumPicture picture={letterQuiz.target.picture} className="w-24 h-24" />
-              <span className="text-lg font-display font-semibold text-slate-800">
-                _{letterQuiz.target.word.slice(1)}
+            <div className="flex flex-col items-center justify-center py-6 rounded-2xl border border-slate-200 bg-amber-50/40 gap-2">
+              <div className="p-3 rounded-2xl bg-white border border-slate-200 shadow-xs">
+                <CurriculumPicture picture={letterQuiz.target.picture} className="w-24 h-24" />
+              </div>
+              <span className="text-xl font-display font-bold text-slate-800 tracking-wide">
+                _ {letterQuiz.target.word.slice(1)}
               </span>
             </div>
 
@@ -362,11 +428,10 @@ export const LectoescrituraWorld: React.FC<LectoescrituraWorldProps> = ({
                       setQuizFeedback('ok');
                       playSfx('success', profile.sfxEnabled);
                       speakSpanish(`¡Muy bien! ${opt.word} empieza con ${opt.letter}.`, profile.voiceEnabled);
-                      onAward('lecto_abc_quiz', 2);
+                      onAward(`lecto_abc_${opt.letter}`, 2);
                       setTimeout(() => {
-                        setQuizIdx((i) => i + 1);
-                        setQuizFeedback(null);
-                      }, 1100);
+                        advanceLetterQuiz();
+                      }, 1050);
                     } else {
                       setQuizFeedback('retry');
                       playSfx('tryAgain', profile.sfxEnabled);
@@ -381,14 +446,18 @@ export const LectoescrituraWorld: React.FC<LectoescrituraWorldProps> = ({
             </div>
 
             {quizFeedback === 'ok' && (
-              <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm font-medium text-emerald-800">
-                Correcto · ¡Ganaste estrellas! Pasando al siguiente dibujo...
-              </div>
+              <MascotSpeechBubble
+                mascot={profile.mascot}
+                tone="success"
+                message={`¡Súper, ${profile.name}! ${letterQuiz.target.word} empieza con ${letterQuiz.target.letter}. Vamos con otro dibujo.`}
+              />
             )}
             {quizFeedback === 'retry' && (
-              <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-sm font-medium text-amber-800">
-                Casi · Escucha la palabra e inténtalo de nuevo.
-              </div>
+              <MascotSpeechBubble
+                mascot={profile.mascot}
+                tone="try"
+                message="¡Casi! Escucha el nombre del dibujo e inténtalo otra vez."
+              />
             )}
           </div>
         </div>
@@ -432,7 +501,7 @@ export const LectoescrituraWorld: React.FC<LectoescrituraWorldProps> = ({
                     playSfx('pop', profile.sfxEnabled);
                     speakSpanish(syl, profile.voiceEnabled, 0.85);
                   }}
-                  className="py-4 rounded-xl border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-400 font-display font-bold text-xl text-slate-900 transition-colors cursor-pointer"
+                  className="py-4 rounded-xl border border-slate-200 bg-sky-50/40 hover:bg-sky-100 hover:border-sky-400 font-display font-bold text-xl text-slate-900 transition-colors cursor-pointer"
                 >
                   {syl}
                 </button>
@@ -447,7 +516,7 @@ export const LectoescrituraWorld: React.FC<LectoescrituraWorldProps> = ({
                   className="flex items-center justify-between p-3 rounded-xl border border-slate-200 bg-white"
                 >
                   <div className="flex items-center gap-3">
-                    <CurriculumPicture picture={sw.picture} className="w-11 h-11" />
+                    <CurriculumPicture picture={sw.picture} className="w-12 h-12" />
                     <div>
                       <div className="text-base font-bold text-slate-900 capitalize">{sw.word}</div>
                       <div className="text-xs text-slate-500">
@@ -472,74 +541,230 @@ export const LectoescrituraWorld: React.FC<LectoescrituraWorldProps> = ({
           </div>
 
           <div className="lg:col-span-6 bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">Completa la palabra</h3>
-                <p className="text-sm text-slate-600">Elige la sílaba que falta para armar el nombre.</p>
-              </div>
-              <span className="text-xs text-slate-500 tabular-nums">
-                Reto {(wordIdx % WORD_GAME_ITEMS.length) + 1} de {WORD_GAME_ITEMS.length}
-              </span>
-            </div>
-
-            <div className="flex flex-col items-center gap-4 py-6 rounded-xl border border-slate-200 bg-slate-50">
-              <CurriculumPicture picture={activeWordGame.picture} className="w-24 h-24" />
-              <div className="flex items-center gap-2">
-                {activeWordGame.syllables.map((syl, i) => {
-                  const missing = i === activeWordGame.missingSyllableIndex;
-                  return (
-                    <span
-                      key={`${syl}-${i}`}
-                      className={`px-4 py-2 rounded-lg text-2xl font-display font-bold border ${
-                        missing
-                          ? 'border-dashed border-sky-500 bg-white text-sky-600 min-w-[68px] text-center'
-                          : 'border-slate-200 bg-white text-slate-900'
-                      }`}
-                    >
-                      {missing ? (wordStatus === 'ok' ? syl : '___') : syl}
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {activeWordGame.distractorSyllables.map((option) => (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
                 <button
-                  key={option}
                   type="button"
                   onClick={() => {
-                    const target = activeWordGame.syllables[activeWordGame.missingSyllableIndex];
-                    if (option === target) {
-                      setWordStatus('ok');
-                      playSfx('success', profile.sfxEnabled);
-                      speakSpanish(`¡Excelente! ${activeWordGame.word}.`, profile.voiceEnabled);
-                      onAward(`lecto_${activeWordGame.id}`, 2);
-                      setTimeout(() => {
-                        setWordStatus('idle');
-                        setWordIdx((w) => w + 1);
-                      }, 1200);
-                    } else {
-                      setWordStatus('retry');
-                      playSfx('tryAgain', profile.sfxEnabled);
-                    }
+                    setSyllableGameMode('completa');
+                    playSfx('pop', profile.sfxEnabled);
                   }}
-                  className="h-12 rounded-xl border border-slate-200 bg-white hover:border-sky-600 hover:bg-sky-50 font-display font-bold text-lg text-slate-900 transition-colors cursor-pointer"
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer ${
+                    syllableGameMode === 'completa'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600'
+                  }`}
                 >
-                  {option}
+                  Completa la sílaba
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSyllableGameMode('cuenta');
+                    playSfx('pop', profile.sfxEnabled);
+                  }}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer ${
+                    syllableGameMode === 'cuenta'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600'
+                  }`}
+                >
+                  Cuenta sílabas
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (syllableGameMode === 'completa') {
+                    advanceWordGame();
+                  } else {
+                    advanceCountGame();
+                  }
+                  playSfx('pop', profile.sfxEnabled);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Otro dibujo
+              </button>
             </div>
 
-            {wordStatus === 'ok' && (
-              <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm font-medium text-emerald-800">
-                ¡Palabra completa: {activeWordGame.word}! +2 estrellas.
-              </div>
-            )}
-            {wordStatus === 'retry' && (
-              <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-sm font-medium text-amber-800">
-                Esa sílaba no completa la palabra. ¡Prueba otra!
-              </div>
+            {syllableGameMode === 'completa' ? (
+              <>
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-900">Completa la palabra</h3>
+                    <p className="text-sm text-slate-600">Elige la sílaba que falta para armar el nombre.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => speakSpanish(activeWordGame.word, profile.voiceEnabled, 0.85)}
+                    className="p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
+                    aria-label="Escuchar palabra"
+                  >
+                    <Volume2 className="w-4 h-4 text-sky-600" />
+                  </button>
+                </div>
+
+                <div className="flex flex-col items-center gap-4 py-6 rounded-2xl border border-slate-200 bg-sky-50/40">
+                  <div className="p-3 rounded-2xl bg-white border border-slate-200">
+                    <CurriculumPicture picture={activeWordGame.picture} className="w-24 h-24" />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {activeWordGame.syllables.map((syl, i) => {
+                      const missing = i === activeWordGame.missingSyllableIndex;
+                      return (
+                        <span
+                          key={`${syl}-${i}`}
+                          className={`px-4 py-2 rounded-lg text-2xl font-display font-bold border ${
+                            missing
+                              ? 'border-dashed border-sky-500 bg-white text-sky-600 min-w-[68px] text-center'
+                              : 'border-slate-200 bg-white text-slate-900'
+                          }`}
+                        >
+                          {missing ? (wordStatus === 'ok' ? syl : '___') : syl}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {shuffledWordOptions.map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      onClick={() => {
+                        const target = activeWordGame.syllables[activeWordGame.missingSyllableIndex];
+                        if (option === target) {
+                          setWordStatus('ok');
+                          playSfx('success', profile.sfxEnabled);
+                          speakSpanish(`¡Excelente! ${activeWordGame.word}.`, profile.voiceEnabled);
+                          onAward(`lecto_${activeWordGame.id}`, 2);
+                          setTimeout(() => {
+                            advanceWordGame();
+                          }, 1150);
+                        } else {
+                          setWordStatus('retry');
+                          playSfx('tryAgain', profile.sfxEnabled);
+                        }
+                      }}
+                      className="h-12 rounded-xl border border-slate-200 bg-white hover:border-sky-600 hover:bg-sky-50 font-display font-bold text-lg text-slate-900 transition-colors cursor-pointer"
+                    >
+                      {option}
+                    </button>
+                  ))}
+                </div>
+
+                {wordStatus === 'ok' && (
+                  <MascotSpeechBubble
+                    mascot={profile.mascot}
+                    tone="success"
+                    message={`¡Palabra completa: ${activeWordGame.word}! +2 estrellas.`}
+                  />
+                )}
+                {wordStatus === 'retry' && (
+                  <MascotSpeechBubble
+                    mascot={profile.mascot}
+                    tone="try"
+                    message="Esa sílaba no completa la palabra. ¡Prueba otra!"
+                  />
+                )}
+              </>
+            ) : (
+              <>
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-900">¿Cuántas sílabas tiene?</h3>
+                    <p className="text-sm text-slate-600">Da palmas por cada parte de la palabra y elige el número.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      speakSpanish(
+                        `${activeCountItem.word}. ${activeCountItem.syllables.join(', ')}`,
+                        profile.voiceEnabled,
+                        0.82
+                      )
+                    }
+                    className="p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
+                    aria-label="Escuchar sílabas"
+                  >
+                    <Volume2 className="w-4 h-4 text-sky-600" />
+                  </button>
+                </div>
+
+                <div className="flex flex-col items-center gap-3 py-6 rounded-2xl border border-slate-200 bg-amber-50/40">
+                  <div className="p-3 rounded-2xl bg-white border border-slate-200">
+                    <CurriculumPicture picture={activeCountItem.picture} className="w-24 h-24" />
+                  </div>
+                  <div className="text-2xl font-display font-bold text-slate-900 capitalize">
+                    {activeCountItem.word}
+                  </div>
+                  {countStatus === 'ok' && (
+                    <div className="flex items-center gap-2">
+                      {activeCountItem.syllables.map((s, idx) => (
+                        <span
+                          key={idx}
+                          className="px-3 py-1 rounded-lg bg-emerald-100 border border-emerald-300 font-display font-bold text-emerald-900"
+                        >
+                          {s}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-4 gap-3">
+                  {[1, 2, 3, 4].map((num) => (
+                    <button
+                      key={num}
+                      type="button"
+                      onClick={() => {
+                        if (num === activeCountItem.syllables.length) {
+                          setCountStatus('ok');
+                          playSfx('success', profile.sfxEnabled);
+                          speakSpanish(
+                            `¡Exacto! ${activeCountItem.word} tiene ${num} ${num === 1 ? 'sílaba' : 'sílabas'}.`,
+                            profile.voiceEnabled
+                          );
+                          onAward(`lecto_${activeCountItem.id}`, 2);
+                          setTimeout(() => {
+                            advanceCountGame();
+                          }, 1250);
+                        } else {
+                          setCountStatus('retry');
+                          playSfx('tryAgain', profile.sfxEnabled);
+                        }
+                      }}
+                      className="py-3 rounded-xl border border-slate-200 bg-white hover:border-sky-600 hover:bg-sky-50 flex flex-col items-center gap-1 cursor-pointer"
+                    >
+                      <span className="font-mono text-2xl font-bold text-slate-900">{num}</span>
+                      <span className="flex gap-0.5">
+                        {Array.from({ length: num }).map((_, sIdx) => (
+                          <Star key={sIdx} className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+                        ))}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                {countStatus === 'ok' && (
+                  <MascotSpeechBubble
+                    mascot={profile.mascot}
+                    tone="success"
+                    message={`¡Bravo, ${profile.name}! ${activeCountItem.syllables.join(' · ')} son ${activeCountItem.syllables.length} ${activeCountItem.syllables.length === 1 ? 'sílaba' : 'sílabas'}.`}
+                  />
+                )}
+                {countStatus === 'retry' && (
+                  <MascotSpeechBubble
+                    mascot={profile.mascot}
+                    tone="try"
+                    message="Toca el parlante para escuchar la palabra despacio y cuenta con tus palmas."
+                  />
+                )}
+              </>
             )}
           </div>
         </div>
@@ -556,23 +781,21 @@ export const LectoescrituraWorld: React.FC<LectoescrituraWorldProps> = ({
                   Toca la primera letra y luego la última letra de cada palabra escondida.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const remaining = activeWs.placements.find((p) => !wsFoundWords.includes(p.word));
-                    if (remaining) {
-                      setWsHintWord(remaining.word);
-                      playSfx('pop', profile.sfxEnabled);
-                      speakSpanish(`Pista para encontrar ${remaining.word.toLowerCase()}`, profile.voiceEnabled);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <HelpCircle className="w-4 h-4 text-amber-600" />
-                  Dar pista
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const remaining = activeWs.placements.find((p) => !wsFoundWords.includes(p.word));
+                  if (remaining) {
+                    setWsHintWord(remaining.word);
+                    playSfx('pop', profile.sfxEnabled);
+                    speakSpanish(`Pista para encontrar ${remaining.word.toLowerCase()}`, profile.voiceEnabled);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <HelpCircle className="w-4 h-4 text-amber-600" />
+                Dar pista
+              </button>
             </div>
 
             <div className="overflow-x-auto">
@@ -610,7 +833,7 @@ export const LectoescrituraWorld: React.FC<LectoescrituraWorldProps> = ({
           <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
             <div>
               <h3 className="text-base font-bold text-slate-900">Palabras por encontrar</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
                 {wsFoundWords.length} de {activeWs.placements.length} encontradas
               </p>
             </div>
@@ -673,7 +896,9 @@ export const LectoescrituraWorld: React.FC<LectoescrituraWorldProps> = ({
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <CurriculumPicture picture={activeStory.picture} className="w-14 h-14 shrink-0" />
+                <div className="p-2 rounded-2xl bg-sky-50 border border-sky-100 shrink-0">
+                  <CurriculumPicture picture={activeStory.picture} className="w-16 h-16" />
+                </div>
                 <div>
                   <div className="text-xs text-slate-500">{activeStory.cityTag} · Lectura corta</div>
                   <h2 className="text-2xl font-bold text-slate-900">{activeStory.title}</h2>
@@ -695,7 +920,7 @@ export const LectoescrituraWorld: React.FC<LectoescrituraWorldProps> = ({
               </button>
             </div>
 
-            <div className="space-y-3 p-5 rounded-xl bg-slate-50 border border-slate-200 text-base leading-relaxed text-slate-800">
+            <div className="space-y-3 p-5 rounded-xl bg-amber-50/40 border border-amber-200/70 text-base leading-relaxed text-slate-800">
               {activeStory.paragraphs.map((p, idx) => (
                 <p key={idx}>{p}</p>
               ))}
@@ -775,9 +1000,12 @@ export const LectoescrituraWorld: React.FC<LectoescrituraWorldProps> = ({
                           : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                       }`}
                     >
-                      <div>
-                        <div className="text-sm font-semibold">{st.title}</div>
-                        <div className="text-xs text-slate-500">{st.cityTag}</div>
+                      <div className="flex items-center gap-3">
+                        <CurriculumPicture picture={st.picture} className="w-9 h-9 shrink-0" />
+                        <div>
+                          <div className="text-sm font-semibold">{st.title}</div>
+                          <div className="text-xs text-slate-500">{st.cityTag}</div>
+                        </div>
                       </div>
                       {done && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
                     </button>
@@ -877,9 +1105,7 @@ export const LectoescrituraWorld: React.FC<LectoescrituraWorldProps> = ({
                       : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                   }`}
                 >
-                  <span className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center font-display font-bold text-sm">
-                    {tpl.letter}
-                  </span>
+                  <CurriculumPicture picture={tpl.picture} className="w-7 h-7 shrink-0" />
                   <span className="text-xs font-semibold truncate">{tpl.word}</span>
                 </button>
               ))}

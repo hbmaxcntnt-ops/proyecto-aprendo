@@ -1,21 +1,105 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Blocks,
   Calculator,
-  CheckCircle2,
   CircleDot,
   Divide,
+  Eye,
   Layers,
   Minus,
   Plus,
   RefreshCw,
+  Shuffle,
   Volume2,
 } from 'lucide-react';
+import { CurriculumPicture, MascotSpeechBubble, PictureKey } from '../components/MascotSvg';
 import { MATH_WORD_PROBLEMS } from '../data/mathAndBonusesData';
 import { KidProfile } from '../types/aprendo';
 import { playSfx, speakSpanish } from '../utils/audio';
+import { buildIndexDeck, randomInt } from '../utils/questionPool';
 
 type MathTab = 'posicional' | 'vertical' | 'rueda' | 'division' | 'piramide';
+type VerticalLevel = 'facil' | 'medio' | 'reto';
+
+interface DivisionScenario {
+  total: number;
+  plates: number;
+  itemName: string;
+  picture: PictureKey;
+}
+
+const DIVISION_SCENARIOS: DivisionScenario[] = [
+  { total: 12, plates: 3, itemName: 'manzanas', picture: 'manzana' },
+  { total: 15, plates: 5, itemName: 'fresas', picture: 'fresa' },
+  { total: 16, plates: 4, itemName: 'galletas', picture: 'galleta' },
+  { total: 14, plates: 4, itemName: 'dulces', picture: 'dulce' },
+  { total: 18, plates: 6, itemName: 'bananos', picture: 'banano' },
+  { total: 17, plates: 5, itemName: 'naranjas', picture: 'naranja' },
+  { total: 10, plates: 2, itemName: 'arepas', picture: 'arepa' },
+  { total: 20, plates: 4, itemName: 'mangos', picture: 'mango' },
+  { total: 9, plates: 3, itemName: 'galletas', picture: 'galleta' },
+  { total: 11, plates: 3, itemName: 'fresas', picture: 'fresa' },
+  { total: 24, plates: 6, itemName: 'dulces', picture: 'dulce' },
+  { total: 13, plates: 4, itemName: 'manzanas', picture: 'manzana' },
+  { total: 18, plates: 3, itemName: 'bananos', picture: 'banano' },
+  { total: 19, plates: 6, itemName: 'naranjas', picture: 'naranja' },
+];
+
+function createVerticalProblem(
+  op: '+' | '−',
+  level: VerticalLevel,
+  avoid?: { a: number; b: number }
+): { a: number; b: number; answer: number } {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    let a = 0;
+    let b = 0;
+    if (op === '+') {
+      if (level === 'facil') {
+        a = randomInt(2, 18);
+        b = randomInt(2, 18);
+      } else if (level === 'medio') {
+        a = randomInt(14, 89);
+        b = randomInt(12, 79);
+      } else {
+        a = randomInt(105, 390);
+        b = randomInt(45, 295);
+      }
+      if (!avoid || a !== avoid.a || b !== avoid.b) {
+        return { a, b, answer: a + b };
+      }
+    } else {
+      if (level === 'facil') {
+        b = randomInt(2, 14);
+        a = b + randomInt(2, 15);
+      } else if (level === 'medio') {
+        b = randomInt(12, 58);
+        a = b + randomInt(11, 55);
+      } else {
+        b = randomInt(45, 190);
+        a = b + randomInt(35, 260);
+      }
+      if (!avoid || a !== avoid.a || b !== avoid.b) {
+        return { a, b, answer: a - b };
+      }
+    }
+  }
+  return { a: 27, b: 15, answer: op === '+' ? 42 : 12 };
+}
+
+function createPyramid(avoidTop?: number) {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const b0 = randomInt(3, 18);
+    const b1 = randomInt(3, 18);
+    const b2 = randomInt(3, 18);
+    const m0 = b0 + b1;
+    const m1 = b1 + b2;
+    const top = m0 + m1;
+    if (top !== avoidTop) {
+      return { b0, b1, b2, m0, m1, top };
+    }
+  }
+  return { b0: 5, b1: 8, b2: 6, m0: 13, m1: 14, top: 27 };
+}
 
 interface MatematicasWorldProps {
   profile: KidProfile;
@@ -25,113 +109,101 @@ interface MatematicasWorldProps {
 export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onAward }) => {
   const [tab, setTab] = useState<MathTab>('posicional');
 
-  // 1. Valor Posicional C | D | U
-  const [targetNum, setTargetNum] = useState(143);
-  const [cCount, setCCount] = useState(1);
-  const [dCount, setDCount] = useState(2);
+  // 1. Valor Posicional C | D | U (randomized non-repeating start)
+  const [targetNum, setTargetNum] = useState(() => randomInt(34, 289));
+  const [cCount, setCCount] = useState(0);
+  const [dCount, setDCount] = useState(0);
   const [uCount, setUCount] = useState(0);
+  const [posStatus, setPosStatus] = useState<'idle' | 'ok' | 'try'>('idle');
   const [posMsg, setPosMsg] = useState<string | null>(null);
   const currentTotal = cCount * 100 + dCount * 10 + uCount;
 
   const generateNewTarget = () => {
-    const next = Math.floor(Math.random() * 280) + 21;
+    let next = randomInt(25, 295);
+    while (next === targetNum) {
+      next = randomInt(25, 295);
+    }
     setTargetNum(next);
     setCCount(0);
     setDCount(0);
     setUCount(0);
+    setPosStatus('idle');
     setPosMsg(null);
     playSfx('pop', profile.sfxEnabled);
   };
 
-  // 2. Sumas y Restas Verticales
+  // 2. Sumas y Restas Verticales (true random generator + 3 levels + visual helper)
   const [vertMode, setVertMode] = useState<'+' | '−'>('+');
-  const [vertRound, setVertRound] = useState(0);
+  const [vertLevel, setVertLevel] = useState<VerticalLevel>('medio');
+  const [vertProblem, setVertProblem] = useState(() => createVerticalProblem('+', 'medio'));
+  const [vertSolved, setVertSolved] = useState(0);
   const [vertInput, setVertInput] = useState('');
   const [vertFeedback, setVertFeedback] = useState<'ok' | 'retry' | null>(null);
+  const [showVertVisual, setShowVertVisual] = useState(false);
 
-  const vertProblem = useMemo(() => {
-    const seed = vertRound + 1;
-    if (vertMode === '+') {
-      const a = 24 + ((seed * 19) % 165);
-      const b = 15 + ((seed * 13) % 120);
-      return { a, b, answer: a + b };
-    }
-    const b = 14 + ((seed * 11) % 65);
-    const a = b + 18 + ((seed * 17) % 140);
-    return { a, b, answer: a - b };
-  }, [vertMode, vertRound]);
+  const nextVerticalProblem = (op: '+' | '−' = vertMode, lvl: VerticalLevel = vertLevel) => {
+    setVertProblem((prev) => createVerticalProblem(op, lvl, prev));
+    setVertInput('');
+    setVertFeedback(null);
+  };
 
   // 3. Rueda de Multiplicar (1-10)
-  const [wheelFactor, setWheelFactor] = useState(3);
+  const [wheelFactor, setWheelFactor] = useState(() => randomInt(2, 9));
   const [wheelValues, setWheelValues] = useState<Record<number, string>>({});
+  const [wheelStatus, setWheelStatus] = useState<'idle' | 'ok' | 'try'>('idle');
   const [wheelFeedback, setWheelFeedback] = useState<string | null>(null);
 
-  // 4. División en platos
-  const [divRound, setDivRound] = useState(0);
-  const divChallenge = useMemo(() => {
-    const presets = [
-      { total: 12, plates: 3 },
-      { total: 15, plates: 5 },
-      { total: 16, plates: 4 },
-      { total: 14, plates: 4 }, // con residuo = 2!
-      { total: 18, plates: 6 },
-      { total: 17, plates: 5 }, // con residuo = 2!
-    ];
-    return presets[divRound % presets.length];
-  }, [divRound]);
-
+  // 4. División en platos (non-repeating shuffled deck + real SVG illustrations)
+  const [divDeck, setDivDeck] = useState<number[]>(() => buildIndexDeck(DIVISION_SCENARIOS.length));
+  const divChallenge = DIVISION_SCENARIOS[divDeck[0] ?? 0];
   const [plateCounts, setPlateCounts] = useState<number[]>(() =>
     Array(divChallenge.plates).fill(0)
   );
+  const [divStatus, setDivStatus] = useState<'idle' | 'ok' | 'try'>('idle');
   const [divFeedback, setDivFeedback] = useState<string | null>(null);
 
   const distributedSum = plateCounts.reduce((acc, v) => acc + v, 0);
   const remainingItems = Math.max(0, divChallenge.total - distributedSum);
 
-  const resetDivisionRound = (nextRound: number) => {
-    const nextPresets = [
-      { total: 12, plates: 3 },
-      { total: 15, plates: 5 },
-      { total: 16, plates: 4 },
-      { total: 14, plates: 4 },
-      { total: 18, plates: 6 },
-      { total: 17, plates: 5 },
-    ];
-    const next = nextPresets[nextRound % nextPresets.length];
-    setDivRound(nextRound);
-    setPlateCounts(Array(next.plates).fill(0));
+  const advanceDivisionRound = () => {
+    setDivDeck((prev) => {
+      const last = prev[0];
+      const rest = prev.slice(1);
+      const nextDeck = rest.length > 0 ? rest : buildIndexDeck(DIVISION_SCENARIOS.length, last);
+      const nextScenario = DIVISION_SCENARIOS[nextDeck[0]];
+      setPlateCounts(Array(nextScenario.plates).fill(0));
+      return nextDeck;
+    });
+    setDivStatus('idle');
     setDivFeedback(null);
+    playSfx('pop', profile.sfxEnabled);
   };
 
-  // 5. Pirámides y Problemas
-  const [pyrRound, setPyrRound] = useState(0);
-  const pyramid = useMemo(() => {
-    const baseSets = [
-      [4, 7, 5],
-      [6, 8, 9],
-      [12, 5, 11],
-      [15, 10, 8],
-    ];
-    const [b0, b1, b2] = baseSets[pyrRound % baseSets.length];
-    return {
-      b0,
-      b1,
-      b2,
-      m0: b0 + b1,
-      m1: b1 + b2,
-      top: b0 + b1 + b1 + b2,
-    };
-  }, [pyrRound]);
-
+  // 5. Pirámides y Problemas (dynamic pyramids + non-repeating shuffled problem deck)
+  const [pyramid, setPyramid] = useState(() => createPyramid());
   const [pyrM0, setPyrM0] = useState('');
   const [pyrM1, setPyrM1] = useState('');
   const [pyrTop, setPyrTop] = useState('');
+  const [pyrStatus, setPyrStatus] = useState<'idle' | 'ok' | 'try'>('idle');
   const [pyrMsg, setPyrMsg] = useState<string | null>(null);
 
-  const [probIdx, setProbIdx] = useState(0);
+  const [probDeck, setProbDeck] = useState<number[]>(() => buildIndexDeck(MATH_WORD_PROBLEMS.length));
   const [probInput, setProbInput] = useState('');
+  const [probStatus, setProbStatus] = useState<'idle' | 'ok' | 'try'>('idle');
   const [probMsg, setProbMsg] = useState<string | null>(null);
-  const activeProblem = MATH_WORD_PROBLEMS[probIdx % MATH_WORD_PROBLEMS.length];
+  const activeProblem = MATH_WORD_PROBLEMS[probDeck[0] ?? 0];
+
+  const advanceWordProblem = () => {
+    setProbDeck((prev) => {
+      const last = prev[0];
+      const rest = prev.slice(1);
+      return rest.length > 0 ? rest : buildIndexDeck(MATH_WORD_PROBLEMS.length, last);
+    });
+    setProbInput('');
+    setProbStatus('idle');
+    setProbMsg(null);
+    playSfx('pop', profile.sfxEnabled);
+  };
 
   const tabs: { id: MathTab; label: string; icon: React.ReactNode }[] = [
     { id: 'posicional', label: 'Bloques C·D·U', icon: <Blocks className="w-4 h-4" /> },
@@ -170,7 +242,7 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
               <div>
                 <h2 className="text-xl font-bold text-slate-900">Construye el número con bloques</h2>
                 <p className="text-sm text-slate-600">
-                  Agrega Centenas (100), Decenas (10) y Unidades (1) hasta formar el número objetivo.
+                  Agrega Centenas (100), Decenas (10) y Unidades (1) hasta formar la meta.
                 </p>
               </div>
               <button
@@ -185,7 +257,7 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Centenas */}
-              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
+              <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-bold text-emerald-800">Centenas (100)</span>
                   <span className="font-mono font-bold text-lg tabular-nums">{cCount}</span>
@@ -202,7 +274,10 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setCCount((v) => Math.max(0, v - 1))}
+                    onClick={() => {
+                      setCCount((v) => Math.max(0, v - 1));
+                      playSfx('pop', profile.sfxEnabled);
+                    }}
                     className="flex-1 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 flex justify-center cursor-pointer"
                     aria-label="Quitar centena"
                   >
@@ -210,7 +285,10 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
                   </button>
                   <button
                     type="button"
-                    onClick={() => setCCount((v) => Math.min(9, v + 1))}
+                    onClick={() => {
+                      setCCount((v) => Math.min(9, v + 1));
+                      playSfx('pop', profile.sfxEnabled);
+                    }}
                     className="flex-1 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 flex justify-center cursor-pointer"
                     aria-label="Agregar centena"
                   >
@@ -220,7 +298,7 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
               </div>
 
               {/* Decenas */}
-              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
+              <div className="p-4 rounded-xl border border-sky-200 bg-sky-50/40 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-bold text-sky-800">Decenas (10)</span>
                   <span className="font-mono font-bold text-lg tabular-nums">{dCount}</span>
@@ -237,7 +315,10 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setDCount((v) => Math.max(0, v - 1))}
+                    onClick={() => {
+                      setDCount((v) => Math.max(0, v - 1));
+                      playSfx('pop', profile.sfxEnabled);
+                    }}
                     className="flex-1 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 flex justify-center cursor-pointer"
                     aria-label="Quitar decena"
                   >
@@ -245,7 +326,10 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
                   </button>
                   <button
                     type="button"
-                    onClick={() => setDCount((v) => Math.min(9, v + 1))}
+                    onClick={() => {
+                      setDCount((v) => Math.min(9, v + 1));
+                      playSfx('pop', profile.sfxEnabled);
+                    }}
                     className="flex-1 py-2 rounded-lg bg-sky-600 text-white hover:bg-sky-700 flex justify-center cursor-pointer"
                     aria-label="Agregar decena"
                   >
@@ -255,7 +339,7 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
               </div>
 
               {/* Unidades */}
-              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
+              <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/40 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-bold text-amber-800">Unidades (1)</span>
                   <span className="font-mono font-bold text-lg tabular-nums">{uCount}</span>
@@ -272,7 +356,10 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setUCount((v) => Math.max(0, v - 1))}
+                    onClick={() => {
+                      setUCount((v) => Math.max(0, v - 1));
+                      playSfx('pop', profile.sfxEnabled);
+                    }}
                     className="flex-1 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 flex justify-center cursor-pointer"
                     aria-label="Quitar unidad"
                   >
@@ -280,7 +367,10 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
                   </button>
                   <button
                     type="button"
-                    onClick={() => setUCount((v) => Math.min(9, v + 1))}
+                    onClick={() => {
+                      setUCount((v) => Math.min(9, v + 1));
+                      playSfx('pop', profile.sfxEnabled);
+                    }}
                     className="flex-1 py-2 rounded-lg bg-amber-500 text-white hover:bg-amber-600 flex justify-center cursor-pointer"
                     aria-label="Agregar unidad"
                   >
@@ -309,11 +399,13 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
               type="button"
               onClick={() => {
                 if (currentTotal === targetNum) {
-                  setPosMsg('¡Exacto! Armaste el número correctamente (+2 estrellas).');
+                  setPosStatus('ok');
+                  setPosMsg(`¡Exacto, ${profile.name}! Armaste el ${targetNum} (+2 estrellas).`);
                   playSfx('success', profile.sfxEnabled);
                   speakSpanish(`¡Excelente! Formaste el número ${targetNum}.`, profile.voiceEnabled);
                   onAward(`math_pos_${targetNum}`, 2);
                 } else {
+                  setPosStatus('try');
                   setPosMsg(
                     currentTotal < targetNum
                       ? `Te falta poco: llevas ${currentTotal} y buscas ${targetNum}.`
@@ -328,9 +420,11 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
             </button>
 
             {posMsg && (
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-sm text-slate-800">
-                {posMsg}
-              </div>
+              <MascotSpeechBubble
+                mascot={profile.mascot}
+                tone={posStatus === 'ok' ? 'success' : 'try'}
+                message={posMsg}
+              />
             )}
           </div>
         </div>
@@ -347,27 +441,74 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
                   Resuelve empezando por las Unidades (derecha) hacia las Centenas.
                 </p>
               </div>
-              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-                {(['+', '−'] as const).map((op) => (
-                  <button
-                    key={op}
-                    type="button"
-                    onClick={() => {
-                      setVertMode(op);
-                      setVertInput('');
-                      setVertFeedback(null);
-                    }}
-                    className={`px-3 py-1.5 text-sm font-semibold rounded-md cursor-pointer ${
-                      vertMode === op ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-                    }`}
-                  >
-                    {op === '+' ? 'Sumas (+)' : 'Restas (−)'}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                  {(['+', '−'] as const).map((op) => (
+                    <button
+                      key={op}
+                      type="button"
+                      onClick={() => {
+                        setVertMode(op);
+                        nextVerticalProblem(op, vertLevel);
+                      }}
+                      className={`px-3 py-1.5 text-sm font-semibold rounded-md cursor-pointer ${
+                        vertMode === op ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                      }`}
+                    >
+                      {op === '+' ? 'Sumas (+)' : 'Restas (−)'}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    nextVerticalProblem();
+                    playSfx('pop', profile.sfxEnabled);
+                  }}
+                  className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
+                  aria-label="Cambiar cuenta"
+                >
+                  <RefreshCw className="w-4 h-4 text-slate-600" />
+                </button>
               </div>
             </div>
 
-            <div className="flex justify-center py-6 rounded-xl bg-slate-50 border border-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                {[
+                  { id: 'facil' as const, label: 'Fácil' },
+                  { id: 'medio' as const, label: 'Medio' },
+                  { id: 'reto' as const, label: 'Reto' },
+                ].map((lvl) => (
+                  <button
+                    key={lvl.id}
+                    type="button"
+                    onClick={() => {
+                      setVertLevel(lvl.id);
+                      nextVerticalProblem(vertMode, lvl.id);
+                    }}
+                    className={`px-3 py-1 text-xs font-semibold rounded-md cursor-pointer ${
+                      vertLevel === lvl.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                    }`}
+                  >
+                    {lvl.label}
+                  </button>
+                ))}
+              </div>
+
+              {vertLevel === 'facil' && (
+                <button
+                  type="button"
+                  onClick={() => setShowVertVisual((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5 text-sky-600" />
+                  {showVertVisual ? 'Ocultar manzanas' : 'Contar con manzanas'}
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-col items-center justify-center py-6 rounded-xl bg-sky-50/40 border border-slate-200 gap-4">
               <div className="w-56 font-mono text-4xl font-bold tabular-nums text-slate-900">
                 <div className="grid grid-cols-4 text-xs text-slate-500 text-center pb-2 border-b border-slate-200 mb-3">
                   <span></span>
@@ -378,13 +519,13 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
                 <div className="grid grid-cols-4 text-center">
                   <span></span>
                   <span>{Math.floor(vertProblem.a / 100) || ''}</span>
-                  <span>{Math.floor((vertProblem.a % 100) / 10)}</span>
+                  <span>{vertProblem.a >= 10 ? Math.floor((vertProblem.a % 100) / 10) : ''}</span>
                   <span>{vertProblem.a % 10}</span>
                 </div>
                 <div className="grid grid-cols-4 text-center border-b-4 border-slate-900 pb-2">
                   <span className={vertMode === '+' ? 'text-rose-600' : 'text-blue-600'}>{vertMode}</span>
                   <span>{Math.floor(vertProblem.b / 100) || ''}</span>
-                  <span>{Math.floor((vertProblem.b % 100) / 10)}</span>
+                  <span>{vertProblem.b >= 10 ? Math.floor((vertProblem.b % 100) / 10) : ''}</span>
                   <span>{vertProblem.b % 10}</span>
                 </div>
                 <div className="pt-3">
@@ -398,6 +539,22 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
                   />
                 </div>
               </div>
+
+              {showVertVisual && vertLevel === 'facil' && (
+                <div className="px-4 flex flex-wrap justify-center gap-3 text-xs text-slate-600">
+                  <div className="flex flex-wrap gap-1 max-w-xs justify-center p-2 rounded-lg bg-white border border-slate-200">
+                    {Array.from({ length: vertProblem.a }).map((_, idx) => (
+                      <CurriculumPicture key={idx} picture="manzana" className="w-5 h-5" />
+                    ))}
+                  </div>
+                  <span className="self-center font-mono font-bold text-lg">{vertMode}</span>
+                  <div className="flex flex-wrap gap-1 max-w-xs justify-center p-2 rounded-lg bg-white border border-slate-200">
+                    {Array.from({ length: vertProblem.b }).map((_, idx) => (
+                      <CurriculumPicture key={idx} picture="fresa" className="w-5 h-5" />
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -419,15 +576,16 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
                 type="button"
                 onClick={() => {
                   const val = Number(vertInput);
-                  if (val === vertProblem.answer) {
+                  if (vertInput !== '' && val === vertProblem.answer) {
                     setVertFeedback('ok');
+                    const nextSolved = vertSolved + 1;
+                    setVertSolved(nextSolved);
                     playSfx('success', profile.sfxEnabled);
-                    onAward(`math_vert_${vertMode}_${vertRound}`, 2);
+                    speakSpanish(`¡Correcto! ${vertProblem.answer}.`, profile.voiceEnabled);
+                    onAward(`math_vert_${vertMode}_${nextSolved}`, 2);
                     setTimeout(() => {
-                      setVertRound((r) => r + 1);
-                      setVertInput('');
-                      setVertFeedback(null);
-                    }, 1000);
+                      nextVerticalProblem();
+                    }, 950);
                   } else {
                     setVertFeedback('retry');
                     playSfx('tryAgain', profile.sfxEnabled);
@@ -440,14 +598,18 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
             </div>
 
             {vertFeedback === 'ok' && (
-              <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 font-medium">
-                ¡Correcto! {vertProblem.a} {vertMode} {vertProblem.b} = {vertProblem.answer}.
-              </div>
+              <MascotSpeechBubble
+                mascot={profile.mascot}
+                tone="success"
+                message={`¡Correcto, ${profile.name}! ${vertProblem.a} ${vertMode} ${vertProblem.b} = ${vertProblem.answer}.`}
+              />
             )}
             {vertFeedback === 'retry' && (
-              <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-800 font-medium">
-                Revisa columna por columna e inténtalo de nuevo.
-              </div>
+              <MascotSpeechBubble
+                mascot={profile.mascot}
+                tone="try"
+                message="Revisa columna por columna empezando por las Unidades e inténtalo de nuevo."
+              />
             )}
           </div>
 
@@ -461,7 +623,7 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
               <div className="font-semibold text-slate-800">Racha en tablero vertical</div>
               <div className="font-mono text-lg font-bold text-slate-900 tabular-nums">
-                {vertRound} ejercicios resueltos
+                {vertSolved} ejercicios resueltos
               </div>
             </div>
           </div>
@@ -479,27 +641,49 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
                   Multiplica el centro (×{wheelFactor}) por cada número del 1 al 10 alrededor de la rueda.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  let correctCount = 0;
-                  for (let n = 1; n <= 10; n++) {
-                    if (Number(wheelValues[n]) === wheelFactor * n) correctCount++;
-                  }
-                  if (correctCount === 10) {
-                    setWheelFeedback(`¡Rueda del ${wheelFactor} completa al 100%! +3 estrellas.`);
-                    playSfx('fanfare', profile.sfxEnabled);
-                    speakSpanish(`¡Excelente! Completaste la rueda del ${wheelFactor}.`, profile.voiceEnabled);
-                    onAward(`math_wheel_${wheelFactor}`, 3);
-                  } else {
-                    setWheelFeedback(`Llevas ${correctCount} de 10 aciertos en la rueda del ${wheelFactor}.`);
-                    playSfx('tryAgain', profile.sfxEnabled);
-                  }
-                }}
-                className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 cursor-pointer"
-              >
-                Comprobar rueda
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    let next = randomInt(1, 10);
+                    while (next === wheelFactor) next = randomInt(1, 10);
+                    setWheelFactor(next);
+                    setWheelValues({});
+                    setWheelStatus('idle');
+                    setWheelFeedback(null);
+                    playSfx('pop', profile.sfxEnabled);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                >
+                  <Shuffle className="w-3.5 h-3.5" />
+                  Tabla al azar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    let correctCount = 0;
+                    for (let n = 1; n <= 10; n++) {
+                      if (wheelValues[n] !== undefined && wheelValues[n] !== '' && Number(wheelValues[n]) === wheelFactor * n) {
+                        correctCount++;
+                      }
+                    }
+                    if (correctCount === 10) {
+                      setWheelStatus('ok');
+                      setWheelFeedback(`¡Rueda del ${wheelFactor} completa al 100%, ${profile.name}! +3 estrellas.`);
+                      playSfx('fanfare', profile.sfxEnabled);
+                      speakSpanish(`¡Excelente! Completaste la rueda del ${wheelFactor}.`, profile.voiceEnabled);
+                      onAward(`math_wheel_${wheelFactor}`, 3);
+                    } else {
+                      setWheelStatus('try');
+                      setWheelFeedback(`Llevas ${correctCount} de 10 aciertos en la rueda del ${wheelFactor}.`);
+                      playSfx('tryAgain', profile.sfxEnabled);
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 cursor-pointer"
+                >
+                  Comprobar rueda
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
@@ -531,9 +715,11 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
             </div>
 
             {wheelFeedback && (
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-sm font-medium text-slate-800">
-                {wheelFeedback}
-              </div>
+              <MascotSpeechBubble
+                mascot={profile.mascot}
+                tone={wheelStatus === 'ok' ? 'success' : 'try'}
+                message={wheelFeedback}
+              />
             )}
           </div>
 
@@ -547,6 +733,7 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
                   onClick={() => {
                     setWheelFactor(factor);
                     setWheelValues({});
+                    setWheelStatus('idle');
                     setWheelFeedback(null);
                     playSfx('pop', profile.sfxEnabled);
                   }}
@@ -572,13 +759,13 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
               <div>
                 <h2 className="text-xl font-bold text-slate-900">Repartir en partes iguales</h2>
                 <p className="text-sm text-slate-600">
-                  Reparte <strong>{divChallenge.total} manzanas</strong> entre{' '}
+                  Reparte <strong>{divChallenge.total} {divChallenge.itemName}</strong> entre{' '}
                   <strong>{divChallenge.plates} platos</strong> para que todos queden con la misma cantidad.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => resetDivisionRound(divRound + 1)}
+                onClick={advanceDivisionRound}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
@@ -586,9 +773,20 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
               </button>
             </div>
 
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-              <span className="text-sm font-medium text-slate-700">Manzanas sin repartir (residuo):</span>
-              <span className="text-2xl font-mono font-bold text-amber-700 tabular-nums">{remainingItems}</span>
+            <div className="p-4 rounded-2xl bg-amber-50/50 border border-amber-200/80 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-slate-700 capitalize">
+                  {divChallenge.itemName} sin repartir (residuo):
+                </span>
+                <span className="text-2xl font-mono font-bold text-amber-700 tabular-nums">{remainingItems}</span>
+              </div>
+              {remainingItems > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {Array.from({ length: remainingItems }).map((_, i) => (
+                    <CurriculumPicture key={i} picture={divChallenge.picture} className="w-7 h-7" />
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
@@ -598,12 +796,12 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
                   className="p-4 rounded-2xl border border-slate-200 bg-white flex flex-col items-center gap-3"
                 >
                   <span className="text-xs font-semibold text-slate-500">Plato {idx + 1}</span>
-                  <div className="w-24 h-24 rounded-full border-4 border-slate-200 bg-slate-50 flex flex-wrap items-center justify-center gap-1 p-2">
+                  <div className="w-28 h-28 rounded-full border-4 border-sky-200 bg-sky-50/40 flex flex-wrap items-center justify-center gap-1 p-2.5">
                     {Array.from({ length: cnt }).map((_, itemIdx) => (
-                      <span
+                      <CurriculumPicture
                         key={itemIdx}
-                        className="w-3.5 h-3.5 rounded-full bg-rose-500 border border-rose-700"
-                        aria-hidden="true"
+                        picture={divChallenge.picture}
+                        className="w-6 h-6"
                       />
                     ))}
                   </div>
@@ -640,7 +838,13 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
           </div>
 
           <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-            <h3 className="text-base font-bold text-slate-900">Operación de división</h3>
+            <div className="flex items-center gap-3">
+              <CurriculumPicture picture={divChallenge.picture} className="w-12 h-12 shrink-0" />
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Operación de división</h3>
+                <div className="text-xs text-slate-500 capitalize">Repartiendo {divChallenge.itemName}</div>
+              </div>
+            </div>
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 font-mono text-2xl font-bold text-slate-900 text-center tabular-nums">
               {divChallenge.total} ÷ {divChallenge.plates}
             </div>
@@ -651,14 +855,17 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
                 const rem = divChallenge.total % divChallenge.plates;
                 const allEqual = plateCounts.every((c) => c === quotient);
                 if (allEqual && remainingItems === rem) {
+                  setDivStatus('ok');
                   setDivFeedback(
                     rem === 0
-                      ? `¡Exacto! Tocan ${quotient} por plato y sobran 0.`
+                      ? `¡Exacto! Tocan ${quotient} ${divChallenge.itemName} por plato y sobran 0.`
                       : `¡Muy bien! Tocan ${quotient} por plato y sobran ${rem} de residuo.`
                   );
                   playSfx('success', profile.sfxEnabled);
-                  onAward(`math_div_${divRound}`, 2);
+                  speakSpanish(`¡Excelente! Tocan ${quotient} por plato.`, profile.voiceEnabled);
+                  onAward(`math_div_${divChallenge.total}_${divChallenge.plates}`, 2);
                 } else {
+                  setDivStatus('try');
                   setDivFeedback(
                     'Asegúrate de repartir la mayor cantidad igual posible en cada plato.'
                   );
@@ -671,9 +878,11 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
             </button>
 
             {divFeedback && (
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-sm text-slate-800">
-                {divFeedback}
-              </div>
+              <MascotSpeechBubble
+                mascot={profile.mascot}
+                tone={divStatus === 'ok' ? 'success' : 'try'}
+                message={divFeedback}
+              />
             )}
           </div>
         </div>
@@ -694,11 +903,13 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
               <button
                 type="button"
                 onClick={() => {
-                  setPyrRound((r) => r + 1);
+                  setPyramid((prev) => createPyramid(prev.top));
                   setPyrM0('');
                   setPyrM1('');
                   setPyrTop('');
+                  setPyrStatus('idle');
                   setPyrMsg(null);
+                  playSfx('pop', profile.sfxEnabled);
                 }}
                 className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
                 aria-label="Nueva pirámide"
@@ -757,10 +968,12 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
                   Number(pyrM1) === pyramid.m1 &&
                   Number(pyrTop) === pyramid.top
                 ) {
-                  setPyrMsg('¡Pirámide perfecta! +3 estrellas.');
+                  setPyrStatus('ok');
+                  setPyrMsg(`¡Pirámide perfecta, ${profile.name}! +3 estrellas.`);
                   playSfx('success', profile.sfxEnabled);
-                  onAward(`math_pyr_${pyrRound}`, 3);
+                  onAward(`math_pyr_${pyramid.top}_${pyramid.b0}`, 3);
                 } else {
+                  setPyrStatus('try');
                   setPyrMsg('Revisa tus sumas desde la base hasta la cima.');
                   playSfx('tryAgain', profile.sfxEnabled);
                 }
@@ -770,18 +983,25 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
               Comprobar pirámide
             </button>
             {pyrMsg && (
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-sm text-slate-800">
-                {pyrMsg}
-              </div>
+              <MascotSpeechBubble
+                mascot={profile.mascot}
+                tone={pyrStatus === 'ok' ? 'success' : 'try'}
+                message={pyrMsg}
+              />
             )}
           </div>
 
           {/* Situaciones Problema */}
           <div className="lg:col-span-6 bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-xs text-slate-500">{activeProblem.context}</div>
-                <h2 className="text-xl font-bold text-slate-900">Situación problema</h2>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-2xl bg-sky-50 border border-sky-100 shrink-0">
+                  <CurriculumPicture picture={activeProblem.picture} className="w-14 h-14" />
+                </div>
+                <div>
+                  <div className="text-xs text-slate-500">{activeProblem.context}</div>
+                  <h2 className="text-xl font-bold text-slate-900">Situación problema</h2>
+                </div>
               </div>
               <button
                 type="button"
@@ -793,7 +1013,7 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
               </button>
             </div>
 
-            <p className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-base text-slate-800 leading-relaxed">
+            <p className="p-4 rounded-xl bg-amber-50/40 border border-amber-200/70 text-base text-slate-800 leading-relaxed">
               {activeProblem.question}
             </p>
 
@@ -813,11 +1033,14 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
               <button
                 type="button"
                 onClick={() => {
-                  if (Number(probInput) === activeProblem.answer) {
+                  if (probInput !== '' && Number(probInput) === activeProblem.answer) {
+                    setProbStatus('ok');
                     setProbMsg(`¡Correcto! Son ${activeProblem.answer} ${activeProblem.unit}.`);
                     playSfx('success', profile.sfxEnabled);
+                    speakSpanish(`¡Excelente! Son ${activeProblem.answer} ${activeProblem.unit}.`, profile.voiceEnabled);
                     onAward(`math_${activeProblem.id}`, 3);
                   } else {
+                    setProbStatus('try');
                     setProbMsg(`Pista: ${activeProblem.hint}`);
                     playSfx('tryAgain', profile.sfxEnabled);
                   }
@@ -828,11 +1051,7 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setProbIdx((i) => i + 1);
-                  setProbInput('');
-                  setProbMsg(null);
-                }}
+                onClick={advanceWordProblem}
                 className="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold hover:bg-slate-50 cursor-pointer"
               >
                 Siguiente
@@ -840,10 +1059,11 @@ export const MatematicasWorld: React.FC<MatematicasWorldProps> = ({ profile, onA
             </div>
 
             {probMsg && (
-              <div className="flex items-center gap-2 p-3 rounded-lg bg-slate-50 border border-slate-200 text-sm text-slate-800">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>{probMsg}</span>
-              </div>
+              <MascotSpeechBubble
+                mascot={profile.mascot}
+                tone={probStatus === 'ok' ? 'success' : 'try'}
+                message={probMsg}
+              />
             )}
           </div>
         </div>

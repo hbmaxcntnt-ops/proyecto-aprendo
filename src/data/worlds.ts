@@ -9,6 +9,7 @@ export interface WorldCardInfo {
   activitiesCount: number;
   mascot: MascotId;
   accentHex: string;
+  imageUrl: string;
   highlights: string[];
 }
 
@@ -22,6 +23,7 @@ export const WORLDS_CATALOG: WorldCardInfo[] = [
     activitiesCount: 6,
     mascot: 'abeja',
     accentHex: '#0284C7',
+    imageUrl: '/src/assets/images/world_lectoescritura_1796931741836.jpg',
     highlights: ['Pizarra de trazos y letras', '6 lecturas con audio', '6 sopas de letras'],
   },
   {
@@ -33,6 +35,7 @@ export const WORLDS_CATALOG: WorldCardInfo[] = [
     activitiesCount: 6,
     mascot: 'buho',
     accentHex: '#2563EB',
+    imageUrl: '/src/assets/images/world_matematicas_1796931741392.jpg',
     highlights: ['Bloques C·D·U', 'Ruedas de multiplicar', 'Pirámides y problemas'],
   },
   {
@@ -44,7 +47,8 @@ export const WORLDS_CATALOG: WorldCardInfo[] = [
     activitiesCount: 3,
     mascot: 'leon',
     accentHex: '#059669',
-    highlights: ['Tabla pitagórica 10×10', 'Voz para cada tabla', 'Desafío cronometrado'],
+    imageUrl: '/src/assets/images/world_tablas_1796931741393.jpg',
+    highlights: ['Tabla pitagórica 10×10', 'Voz para cada tabla', 'Desafío sin repetir'],
   },
   {
     id: 'uno',
@@ -55,29 +59,32 @@ export const WORLDS_CATALOG: WorldCardInfo[] = [
     activitiesCount: 2,
     mascot: 'ballena',
     accentHex: '#DC2626',
+    imageUrl: '/src/assets/images/world_uno_1796931742434.jpg',
     highlights: ['Juega vs. Bots', 'Pasar el dispositivo', 'Cálculo rápido y ¡UNO!'],
   },
   {
     id: 'fracciones',
     title: 'Laboratorio de Fracciones',
-    subtitle: 'Pinta barras y círculos, calcula fracción de un grupo, equivalencias y sumas.',
+    subtitle: 'Pinta pizzas y barras, calcula fracción de frutas, equivalencias y sumas.',
     ageLabel: '3° a 5° grado',
     ageGroups: ['9-11'],
     activitiesCount: 5,
     mascot: 'tortuga',
     accentHex: '#0D9488',
-    highlights: ['Colorea la fracción', 'Compara y ordena', 'Suma y resta visual'],
+    imageUrl: '/src/assets/images/world_fracciones_1796931743859.jpg',
+    highlights: ['Colorea pizza o barra', 'Fracción con dibujos', 'Compara y suma visual'],
   },
   {
     id: 'medidas',
     title: 'Medidas y Tienda de Don Pedro',
-    subtitle: 'Regla en cm, balanza, vasos medidores, reloj móvil y compras en pesos colombianos.',
+    subtitle: 'Regla en cm, balanza con dibujos, vasos medidores, reloj móvil y tienda en pesos.',
     ageLabel: '1° a 5° grado',
     ageGroups: ['4-6', '7-8', '9-11'],
     activitiesCount: 4,
     mascot: 'oso',
     accentHex: '#D97706',
-    highlights: ['Reloj con manecillas', 'Regla y balanza', 'Tienda en COP $'],
+    imageUrl: '/src/assets/images/world_medidas_1796931742973.jpg',
+    highlights: ['Reloj interactivo', 'Regla y balanza ilustrada', 'Tienda en COP $'],
   },
 ];
 

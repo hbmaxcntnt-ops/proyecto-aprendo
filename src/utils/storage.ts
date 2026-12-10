@@ -1,7 +1,78 @@
-import { AgeFilter, BadgeDef, KidProfile, MascotId, SavedDrawing } from '../types/aprendo';
+import { AgeFilter, BadgeDef, KidProfile, LevelInfo, MascotId, SavedDrawing } from '../types/aprendo';
 
 const PROFILES_KEY = 'aprendo_kids_profiles_v1';
 const ACTIVE_ID_KEY = 'aprendo_kids_active_profile_v1';
+
+export const TOTAL_MODULES_COUNT = 26;
+
+export const LEVELS: LevelInfo[] = [
+  {
+    level: 1,
+    title: 'Explorador Inicial',
+    minPoints: 0,
+    maxPoints: 120,
+    color: '#0284C7',
+    badgeBg: '#E0F2FE',
+  },
+  {
+    level: 2,
+    title: 'Aprendiz Curioso',
+    minPoints: 120,
+    maxPoints: 300,
+    color: '#16A34A',
+    badgeBg: '#DCFCE7',
+  },
+  {
+    level: 3,
+    title: 'Aventurero del Saber',
+    minPoints: 300,
+    maxPoints: 600,
+    color: '#EA580C',
+    badgeBg: '#FFEDD5',
+  },
+  {
+    level: 4,
+    title: 'Experto Creativo',
+    minPoints: 600,
+    maxPoints: 1000,
+    color: '#7C3AED',
+    badgeBg: '#EDE9FE',
+  },
+  {
+    level: 5,
+    title: 'Superhéroe Aprendo',
+    minPoints: 1000,
+    maxPoints: 1500,
+    color: '#DB2777',
+    badgeBg: '#FCE7F3',
+  },
+  {
+    level: 6,
+    title: 'Maestro Aprendo Kids',
+    minPoints: 1500,
+    maxPoints: 2200,
+    color: '#B45309',
+    badgeBg: '#FEF3C7',
+  },
+];
+
+export function getProfilePoints(profile: KidProfile): number {
+  if (typeof profile.points === 'number') return profile.points;
+  return profile.stars * 10 + profile.completedIds.length * 15 + profile.unoWins * 25;
+}
+
+export function getLevelForProgress(points: number, completedCount: number): LevelInfo {
+  if (completedCount >= TOTAL_MODULES_COUNT) {
+    return LEVELS[5];
+  }
+  let current = LEVELS[0];
+  for (const lvl of LEVELS) {
+    if (points >= lvl.minPoints) {
+      current = lvl;
+    }
+  }
+  return current;
+}
 
 export const BADGE_DEFINITIONS: BadgeDef[] = [
   {
@@ -62,6 +133,15 @@ export const BADGE_DEFINITIONS: BadgeDef[] = [
   },
 ];
 
+function normalizeProfile(raw: KidProfile): KidProfile {
+  return {
+    ...raw,
+    points: getProfilePoints(raw),
+    musicEnabled: raw.musicEnabled ?? false,
+    reducedMotion: raw.reducedMotion ?? false,
+  };
+}
+
 export function createProfile(
   name: string,
   mascot: MascotId,
@@ -73,6 +153,7 @@ export function createProfile(
     mascot,
     ageGroup,
     stars: 0,
+    points: 0,
     streak: 1,
     completedIds: [],
     unlockedBadges: [],
@@ -80,6 +161,8 @@ export function createProfile(
     savedDrawings: [],
     voiceEnabled: true,
     sfxEnabled: true,
+    musicEnabled: false,
+    reducedMotion: false,
     createdAt: new Date().toISOString(),
   };
 }
@@ -90,7 +173,7 @@ export function loadProfiles(): KidProfile[] {
     if (raw) {
       const parsed = JSON.parse(raw) as KidProfile[];
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+        return parsed.map(normalizeProfile);
       }
     }
   } catch {
@@ -161,10 +244,13 @@ export function awardProfileProgress(
 
   // Award full stars on first completion, +1 practice star on repeats
   const gained = alreadyCompleted ? Math.min(1, starsEarned) : starsEarned;
+  const pointsGained =
+    gained * 15 + (alreadyCompleted ? 5 : 25) + (isUnoWin ? 35 : 0);
 
   const updated: KidProfile = {
     ...profile,
     stars: profile.stars + gained,
+    points: getProfilePoints(profile) + pointsGained,
     streak: profile.streak + (alreadyCompleted ? 0 : 1),
     unoWins: profile.unoWins + (isUnoWin ? 1 : 0),
     completedIds,

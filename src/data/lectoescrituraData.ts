@@ -283,6 +283,126 @@ export const WORD_GAME_ITEMS: WordGameItem[] = [
     distractorSyllables: ['la', 'pe', 'ru', 'mo'],
     picture: 'helado',
   },
+  {
+    id: 'w_manzana',
+    word: 'manzana',
+    syllables: ['man', 'za', 'na'],
+    missingSyllableIndex: 1,
+    distractorSyllables: ['za', 'po', 'le', 'ti'],
+    picture: 'manzana',
+  },
+  {
+    id: 'w_fresa',
+    word: 'fresa',
+    syllables: ['fre', 'sa'],
+    missingSyllableIndex: 0,
+    distractorSyllables: ['fre', 'mo', 'pa', 'lu'],
+    picture: 'fresa',
+  },
+  {
+    id: 'w_uvas',
+    word: 'uvas',
+    syllables: ['u', 'vas'],
+    missingSyllableIndex: 1,
+    distractorSyllables: ['vas', 'to', 'me', 'ri'],
+    picture: 'uvas',
+  },
+  {
+    id: 'w_casa',
+    word: 'casa',
+    syllables: ['ca', 'sa'],
+    missingSyllableIndex: 1,
+    distractorSyllables: ['sa', 'lo', 'pi', 'ne'],
+    picture: 'casa',
+  },
+  {
+    id: 'w_lapiz',
+    word: 'lápiz',
+    syllables: ['lá', 'piz'],
+    missingSyllableIndex: 0,
+    distractorSyllables: ['lá', 'su', 'to', 'fe'],
+    picture: 'lapiz',
+  },
+  {
+    id: 'w_tortuga',
+    word: 'tortuga',
+    syllables: ['tor', 'tu', 'ga'],
+    missingSyllableIndex: 1,
+    distractorSyllables: ['tu', 'ma', 'pe', 'so'],
+    picture: 'tortuga',
+  },
+  {
+    id: 'w_ballena',
+    word: 'ballena',
+    syllables: ['ba', 'lle', 'na'],
+    missingSyllableIndex: 1,
+    distractorSyllables: ['lle', 'po', 'cu', 'ta'],
+    picture: 'ballena',
+  },
+  {
+    id: 'w_pato',
+    word: 'pato',
+    syllables: ['pa', 'to'],
+    missingSyllableIndex: 0,
+    distractorSyllables: ['pa', 'mi', 'lu', 'se'],
+    picture: 'pato',
+  },
+  {
+    id: 'w_perro',
+    word: 'perro',
+    syllables: ['pe', 'rro'],
+    missingSyllableIndex: 0,
+    distractorSyllables: ['pe', 'ga', 'so', 'ti'],
+    picture: 'perro',
+  },
+  {
+    id: 'w_mango',
+    word: 'mango',
+    syllables: ['man', 'go'],
+    missingSyllableIndex: 1,
+    distractorSyllables: ['go', 'la', 'pe', 'su'],
+    picture: 'mango',
+  },
+  {
+    id: 'w_sandia',
+    word: 'sandía',
+    syllables: ['san', 'dí', 'a'],
+    missingSyllableIndex: 1,
+    distractorSyllables: ['dí', 'mo', 'pa', 'le'],
+    picture: 'sandia',
+  },
+  {
+    id: 'w_libro',
+    word: 'libro',
+    syllables: ['li', 'bro'],
+    missingSyllableIndex: 0,
+    distractorSyllables: ['li', 'ma', 'to', 'fu'],
+    picture: 'libro',
+  },
+];
+
+export interface SyllableCountItem {
+  id: string;
+  word: string;
+  syllables: string[];
+  picture: PictureKey;
+}
+
+export const SYLLABLE_COUNT_ITEMS: SyllableCountItem[] = [
+  { id: 'sc_sol', word: 'sol', syllables: ['sol'], picture: 'sol' },
+  { id: 'sc_pan', word: 'pez', syllables: ['pez'], picture: 'pez' },
+  { id: 'sc_gato', word: 'gato', syllables: ['ga', 'to'], picture: 'gato' },
+  { id: 'sc_luna', word: 'luna', syllables: ['lu', 'na'], picture: 'luna' },
+  { id: 'sc_casa', word: 'casa', syllables: ['ca', 'sa'], picture: 'casa' },
+  { id: 'sc_mango', word: 'mango', syllables: ['man', 'go'], picture: 'mango' },
+  { id: 'sc_pelota', word: 'pelota', syllables: ['pe', 'lo', 'ta'], picture: 'pelota' },
+  { id: 'sc_arepa', word: 'arepa', syllables: ['a', 're', 'pa'], picture: 'arepa' },
+  { id: 'sc_manzana', word: 'manzana', syllables: ['man', 'za', 'na'], picture: 'manzana' },
+  { id: 'sc_tortuga', word: 'tortuga', syllables: ['tor', 'tu', 'ga'], picture: 'tortuga' },
+  { id: 'sc_helado', word: 'helado', syllables: ['he', 'la', 'do'], picture: 'helado' },
+  { id: 'sc_estrella', word: 'estrella', syllables: ['es', 'tre', 'lla'], picture: 'estrella' },
+  { id: 'sc_naranja', word: 'naranja', syllables: ['na', 'ran', 'ja'], picture: 'naranja' },
+  { id: 'sc_xilofono', word: 'xilófono', syllables: ['xi', 'ló', 'fo', 'no'], picture: 'xilofono' },
 ];
 
 export interface WordSearchWordPlacement {

@@ -1,9 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Grid, Sparkles, Trophy, Volume2 } from 'lucide-react';
+import { Eye, Grid, RefreshCw, Sparkles, Star, Trophy, Volume2 } from 'lucide-react';
+import { MascotSpeechBubble } from '../components/MascotSvg';
 import { KidProfile } from '../types/aprendo';
 import { playSfx, speakSpanish } from '../utils/audio';
+import { shuffleArray } from '../utils/questionPool';
 
 type TablasTab = 'mural' | 'pitagorica' | 'reto';
+
+interface TablePair {
+  a: number;
+  b: number;
+}
 
 const TABLE_COLORS = [
   'border-rose-300 bg-rose-50 text-rose-900',
@@ -18,6 +25,27 @@ const TABLE_COLORS = [
   'border-pink-300 bg-pink-50 text-pink-900',
 ];
 
+function buildTableQuizDeck(table: number | 'all', avoid?: TablePair): TablePair[] {
+  const pairs: TablePair[] = [];
+  if (table === 'all') {
+    for (let a = 2; a <= 10; a++) {
+      for (let b = 1; b <= 10; b++) {
+        pairs.push({ a, b });
+      }
+    }
+  } else {
+    for (let b = 1; b <= 10; b++) {
+      pairs.push({ a: table, b });
+    }
+  }
+  const shuffled = shuffleArray(pairs);
+  if (avoid && shuffled.length > 1 && shuffled[0].a === avoid.a && shuffled[0].b === avoid.b) {
+    const swapIdx = Math.floor(Math.random() * (shuffled.length - 1)) + 1;
+    [shuffled[0], shuffled[swapIdx]] = [shuffled[swapIdx], shuffled[0]];
+  }
+  return shuffled;
+}
+
 interface TablasWorldProps {
   profile: KidProfile;
   onAward: (activityId: string, stars: number) => void;
@@ -26,31 +54,43 @@ interface TablasWorldProps {
 export const TablasWorld: React.FC<TablasWorldProps> = ({ profile, onAward }) => {
   const [tab, setTab] = useState<TablasTab>('mural');
   const [selectedTable, setSelectedTable] = useState(2);
+  const [previewMult, setPreviewMult] = useState(3);
 
   // Pitagórica active cell
   const [activeCell, setActiveCell] = useState<{ r: number; c: number }>({ r: 4, c: 6 });
 
-  // Reto relámpago
+  // Reto relámpago (non-repeating shuffled deck)
   const [quizTable, setQuizTable] = useState<number | 'all'>('all');
-  const [quizRound, setQuizRound] = useState(0);
+  const [quizDeck, setQuizDeck] = useState<TablePair[]>(() => buildTableQuizDeck('all'));
   const [quizScore, setQuizScore] = useState(0);
   const [quizFeedback, setQuizFeedback] = useState<'ok' | 'retry' | null>(null);
+  const [showVisualDots, setShowVisualDots] = useState(false);
+
+  const currentPair = quizDeck[0] ?? { a: 3, b: 4 };
+
+  const advanceQuiz = (targetTable: number | 'all' = quizTable) => {
+    setQuizDeck((prev) => {
+      const last = prev[0];
+      const rest = prev.slice(1);
+      return rest.length > 0 ? rest : buildTableQuizDeck(targetTable, last);
+    });
+    setQuizFeedback(null);
+  };
 
   const challenge = useMemo(() => {
-    const a = quizTable === 'all' ? ((quizRound * 3) % 9) + 2 : quizTable;
-    const b = ((quizRound * 7 + 2) % 10) + 1;
+    const { a, b } = currentPair;
     const answer = a * b;
     const distractors = new Set<number>([answer]);
-    const offsets = [a, -a, 2, -2, 10, 4];
+    const offsets = shuffleArray([a, -a, b, -b, 2, -2, 10, 4, -4, 1]);
     let idx = 0;
     while (distractors.size < 4 && idx < offsets.length) {
       const candidate = answer + offsets[idx];
       if (candidate > 0) distractors.add(candidate);
       idx++;
     }
-    const options = Array.from(distractors).sort((x, y) => x - y);
+    const options = shuffleArray(Array.from(distractors));
     return { a, b, answer, options };
-  }, [quizTable, quizRound]);
+  }, [currentPair]);
 
   return (
     <div className="space-y-6">
@@ -105,11 +145,11 @@ export const TablasWorld: React.FC<TablasWorldProps> = ({ profile, onAward }) =>
             </div>
           </div>
 
-          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-            <div className="flex items-center justify-between">
+          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-2xl font-bold text-slate-900">Tabla del {selectedTable}</h3>
-                <p className="text-sm text-slate-600">Toca cualquier fila para escucharla en voz alta.</p>
+                <p className="text-sm text-slate-600">Toca cualquier multiplicación para escucharla y ver sus estrellitas.</p>
               </div>
               <button
                 type="button"
@@ -133,6 +173,7 @@ export const TablasWorld: React.FC<TablasWorldProps> = ({ profile, onAward }) =>
                   key={mult}
                   type="button"
                   onClick={() => {
+                    setPreviewMult(mult);
                     playSfx('pop', profile.sfxEnabled);
                     speakSpanish(
                       `${selectedTable} por ${mult} es igual a ${selectedTable * mult}`,
@@ -141,7 +182,7 @@ export const TablasWorld: React.FC<TablasWorldProps> = ({ profile, onAward }) =>
                   }}
                   className={`flex items-center justify-between px-4 py-3 rounded-xl border font-mono text-lg font-bold tabular-nums transition-transform hover:scale-[1.01] cursor-pointer ${
                     TABLE_COLORS[selectedTable - 1]
-                  }`}
+                  } ${previewMult === mult ? 'ring-2 ring-slate-900' : ''}`}
                 >
                   <span>
                     {selectedTable} × {mult}
@@ -149,6 +190,25 @@ export const TablasWorld: React.FC<TablasWorldProps> = ({ profile, onAward }) =>
                   <span>= {selectedTable * mult}</span>
                 </button>
               ))}
+            </div>
+
+            {/* Visual star array */}
+            <div className="p-4 rounded-2xl bg-amber-50/50 border border-amber-200/80 space-y-2.5">
+              <div className="text-xs font-semibold text-slate-600">
+                Así se ve {selectedTable} × {previewMult} = {selectedTable * previewMult} ({selectedTable} grupos de {previewMult}):
+              </div>
+              <div className="space-y-1.5">
+                {Array.from({ length: selectedTable }).map((_, rIdx) => (
+                  <div key={rIdx} className="flex flex-wrap gap-1.5">
+                    {Array.from({ length: previewMult }).map((_, cIdx) => (
+                      <Star
+                        key={cIdx}
+                        className="w-4 h-4 text-amber-500 fill-amber-400 shrink-0"
+                      />
+                    ))}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -242,18 +302,64 @@ export const TablasWorld: React.FC<TablasWorldProps> = ({ profile, onAward }) =>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-xl font-bold text-slate-900">Desafío de multiplicación</h2>
-                <p className="text-sm text-slate-600">Elige el resultado correcto para sumar puntos y estrellas.</p>
+                <p className="text-sm text-slate-600">Cada pregunta es diferente para que practiques jugando.</p>
               </div>
-              <div className="text-sm font-mono font-bold text-emerald-700 tabular-nums">
-                Aciertos: {quizScore}
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-mono font-bold text-emerald-700 tabular-nums">
+                  Aciertos: {quizScore}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    speakSpanish(`Cuánto es ${challenge.a} por ${challenge.b}`, profile.voiceEnabled)
+                  }
+                  className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
+                  aria-label="Escuchar multiplicación"
+                >
+                  <Volume2 className="w-4 h-4 text-emerald-600" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    advanceQuiz();
+                    playSfx('pop', profile.sfxEnabled);
+                  }}
+                  className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
+                  aria-label="Cambiar pregunta"
+                >
+                  <RefreshCw className="w-4 h-4 text-slate-600" />
+                </button>
               </div>
             </div>
 
-            <div className="py-8 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-2">
+            <div className="py-8 px-4 rounded-2xl bg-emerald-50/40 border border-emerald-200/70 text-center space-y-4">
               <div className="text-sm text-slate-500">¿Cuánto es?</div>
               <div className="text-5xl font-mono font-bold text-slate-900 tabular-nums">
                 {challenge.a} × {challenge.b}
               </div>
+
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setShowVisualDots((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5 text-amber-500" />
+                  {showVisualDots ? 'Ocultar ayuda visual' : 'Ver dibujito de ayuda'}
+                </button>
+              </div>
+
+              {showVisualDots && (
+                <div className="inline-flex flex-col items-center gap-1.5 p-3 rounded-xl bg-white border border-slate-200">
+                  {Array.from({ length: challenge.a }).map((_, rIdx) => (
+                    <div key={rIdx} className="flex gap-1.5">
+                      {Array.from({ length: challenge.b }).map((_, cIdx) => (
+                        <Star key={cIdx} className="w-4 h-4 text-amber-500 fill-amber-400" />
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -264,15 +370,16 @@ export const TablasWorld: React.FC<TablasWorldProps> = ({ profile, onAward }) =>
                   onClick={() => {
                     if (opt === challenge.answer) {
                       setQuizFeedback('ok');
-                      setQuizScore((s) => s + 1);
+                      const nextScore = quizScore + 1;
+                      setQuizScore(nextScore);
                       playSfx('success', profile.sfxEnabled);
-                      if ((quizScore + 1) % 3 === 0) {
-                        onAward(`tablas_reto_${quizScore + 1}`, 2);
+                      speakSpanish(`¡Muy bien! ${challenge.answer}.`, profile.voiceEnabled);
+                      if (nextScore % 3 === 0) {
+                        onAward(`tablas_reto_${nextScore}`, 2);
                       }
                       setTimeout(() => {
-                        setQuizRound((r) => r + 1);
-                        setQuizFeedback(null);
-                      }, 750);
+                        advanceQuiz();
+                      }, 850);
                     } else {
                       setQuizFeedback('retry');
                       playSfx('tryAgain', profile.sfxEnabled);
@@ -286,14 +393,18 @@ export const TablasWorld: React.FC<TablasWorldProps> = ({ profile, onAward }) =>
             </div>
 
             {quizFeedback === 'ok' && (
-              <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm font-medium text-emerald-800">
-                ¡Exacto! {challenge.a} × {challenge.b} = {challenge.answer}.
-              </div>
+              <MascotSpeechBubble
+                mascot={profile.mascot}
+                tone="success"
+                message={`¡Genial, ${profile.name}! ${challenge.a} × ${challenge.b} = ${challenge.answer}.`}
+              />
             )}
             {quizFeedback === 'retry' && (
-              <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-sm font-medium text-amber-800">
-                Inténtalo de nuevo, piensa en sumar {challenge.a} veces el {challenge.b}.
-              </div>
+              <MascotSpeechBubble
+                mascot={profile.mascot}
+                tone="try"
+                message={`¡Casi! Prueba tocando "Ver dibujito de ayuda" para contar ${challenge.a} filas de ${challenge.b} estrellitas.`}
+              />
             )}
           </div>
 
@@ -302,7 +413,12 @@ export const TablasWorld: React.FC<TablasWorldProps> = ({ profile, onAward }) =>
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() => setQuizTable('all')}
+                onClick={() => {
+                  setQuizTable('all');
+                  setQuizDeck(buildTableQuizDeck('all'));
+                  setQuizFeedback(null);
+                  playSfx('pop', profile.sfxEnabled);
+                }}
                 className={`col-span-3 py-2 rounded-lg border text-sm font-semibold cursor-pointer ${
                   quizTable === 'all'
                     ? 'bg-emerald-600 text-white border-emerald-600'
@@ -315,7 +431,12 @@ export const TablasWorld: React.FC<TablasWorldProps> = ({ profile, onAward }) =>
                 <button
                   key={t}
                   type="button"
-                  onClick={() => setQuizTable(t)}
+                  onClick={() => {
+                    setQuizTable(t);
+                    setQuizDeck(buildTableQuizDeck(t));
+                    setQuizFeedback(null);
+                    playSfx('pop', profile.sfxEnabled);
+                  }}
                   className={`py-2 rounded-lg border font-mono font-bold text-sm cursor-pointer ${
                     quizTable === t
                       ? 'bg-emerald-600 text-white border-emerald-600'

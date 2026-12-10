@@ -29,6 +29,7 @@ export interface KidProfile {
   mascot: MascotId;
   ageGroup: Exclude<AgeFilter, 'all'>;
   stars: number;
+  points?: number;
   streak: number;
   completedIds: string[];
   unlockedBadges: string[];
@@ -36,8 +37,19 @@ export interface KidProfile {
   savedDrawings: SavedDrawing[];
   voiceEnabled: boolean;
   sfxEnabled: boolean;
+  musicEnabled?: boolean;
+  reducedMotion?: boolean;
   preferredVoiceName?: string;
   createdAt: string;
+}
+
+export interface LevelInfo {
+  level: number;
+  title: string;
+  minPoints: number;
+  maxPoints: number;
+  color: string;
+  badgeBg: string;
 }
 
 export interface BadgeDef {

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Clock, Coins, RefreshCw, Ruler, Scale, Volume2 } from 'lucide-react';
+import { Clock, Coins, RefreshCw, Ruler, Scale, Shuffle, Volume2 } from 'lucide-react';
+import { CurriculumPicture, MascotSpeechBubble, PictureKey } from '../components/MascotSvg';
 import {
   COLOMBIAN_CURRENCY,
   DON_PEDRO_STORE_ITEMS,
@@ -7,8 +8,83 @@ import {
 } from '../data/mathAndBonusesData';
 import { KidProfile } from '../types/aprendo';
 import { playSfx, speakSpanish } from '../utils/audio';
+import { buildIndexDeck, shuffleArray } from '../utils/questionPool';
 
 type MedidasTab = 'regla' | 'balanza' | 'reloj' | 'tienda';
+
+interface RulerChallenge {
+  cm: number;
+  kind: 'lapiz' | 'crayon' | 'pincel' | 'llave';
+  label: string;
+  colorHex: string;
+}
+
+const RULER_CHALLENGES: RulerChallenge[] = [
+  { cm: 7, kind: 'lapiz', label: 'el lápiz amarillo', colorHex: '#FACC15' },
+  { cm: 11, kind: 'crayon', label: 'el crayón azul', colorHex: '#38BDF8' },
+  { cm: 5, kind: 'llave', label: 'la llave dorada', colorHex: '#F59E0B' },
+  { cm: 9, kind: 'pincel', label: 'el pincel rojo', colorHex: '#EF4444' },
+  { cm: 13, kind: 'lapiz', label: 'el lápiz verde', colorHex: '#22C55E' },
+  { cm: 6, kind: 'crayon', label: 'el crayón morado', colorHex: '#A855F7' },
+  { cm: 8, kind: 'pincel', label: 'el pincel azul', colorHex: '#2563EB' },
+  { cm: 10, kind: 'lapiz', label: 'el lápiz naranja', colorHex: '#FB923C' },
+  { cm: 4, kind: 'llave', label: 'la llave plateada', colorHex: '#94A3B8' },
+  { cm: 12, kind: 'crayon', label: 'el crayón rosa', colorHex: '#F472B6' },
+];
+
+interface BalanceScenario {
+  left: string;
+  leftKg: number;
+  leftPic: PictureKey;
+  right: string;
+  rightKg: number;
+  rightPic: PictureKey;
+  heavier: 'left' | 'right';
+}
+
+const BALANCE_SCENARIOS: BalanceScenario[] = [
+  { left: 'Sandía', leftKg: 4, leftPic: 'sandia', right: 'Manzana', rightKg: 0.2, rightPic: 'manzana', heavier: 'left' },
+  { left: 'Cuaderno', leftKg: 0.4, leftPic: 'cuaderno', right: 'Morral con libros', rightKg: 3, rightPic: 'morral', heavier: 'right' },
+  { left: 'Perro', leftKg: 12, leftPic: 'perro', right: 'Gato', rightKg: 4, rightPic: 'gato', heavier: 'left' },
+  { left: 'Abeja', leftKg: 0.01, leftPic: 'abeja', right: 'Oso', rightKg: 85, rightPic: 'oso', heavier: 'right' },
+  { left: 'Ballena', leftKg: 900, leftPic: 'ballena', right: 'Pez', rightKg: 1, rightPic: 'pez', heavier: 'left' },
+  { left: 'Pelota', leftKg: 0.5, leftPic: 'pelota', right: 'Carro', rightKg: 800, rightPic: 'carro', heavier: 'right' },
+  { left: 'León', leftKg: 150, leftPic: 'leon', right: 'Pato', rightKg: 2, rightPic: 'pato', heavier: 'left' },
+  { left: 'Fresa', leftKg: 0.05, leftPic: 'fresa', right: 'Queso', rightKg: 1.5, rightPic: 'queso', heavier: 'right' },
+  { left: 'Tortuga', leftKg: 8, leftPic: 'tortuga', right: 'Galleta', rightKg: 0.1, rightPic: 'galleta', heavier: 'left' },
+  { left: 'Dulce', leftKg: 0.02, leftPic: 'dulce', right: 'Libro', rightKg: 0.8, rightPic: 'libro', heavier: 'right' },
+];
+
+const BEAKER_TARGETS = [250, 500, 750, 1000, 150, 400, 650, 850, 300, 600];
+
+interface ClockPreset {
+  h: number;
+  m: number;
+  text: string;
+}
+
+const CLOCK_PRESETS: ClockPreset[] = [
+  { h: 4, m: 30, text: 'cuatro y media' },
+  { h: 7, m: 15, text: 'siete y cuarto' },
+  { h: 9, m: 45, text: 'nueve y cuarenta y cinco' },
+  { h: 2, m: 0, text: 'dos en punto' },
+  { h: 11, m: 20, text: 'once y veinte' },
+  { h: 6, m: 0, text: 'seis en punto' },
+  { h: 1, m: 30, text: 'una y media' },
+  { h: 3, m: 15, text: 'tres y cuarto' },
+  { h: 8, m: 40, text: 'ocho y cuarenta' },
+  { h: 10, m: 10, text: 'diez y diez' },
+  { h: 12, m: 30, text: 'doce y media' },
+  { h: 5, m: 25, text: 'cinco y veinticinco' },
+  { h: 7, m: 50, text: 'siete y cincuenta' },
+  { h: 9, m: 0, text: 'nueve en punto' },
+  { h: 3, m: 35, text: 'tres y treinta y cinco' },
+  { h: 11, m: 45, text: 'once y cuarenta y cinco' },
+];
+
+function formatClockText(h: number, m: number): string {
+  return `${h}:${m.toString().padStart(2, '0')}`;
+}
 
 interface MedidasWorldProps {
   profile: KidProfile;
@@ -18,57 +94,72 @@ interface MedidasWorldProps {
 export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) => {
   const [tab, setTab] = useState<MedidasTab>('regla');
 
-  // 1. Regla (Longitud cm)
-  const [rulerRound, setRulerRound] = useState(0);
-  const [pencilOffset, setPencilOffset] = useState(0); // 0..4 cm offset so kids align or read!
+  // 1. Regla (shuffled non-repeating objects & lengths)
+  const [rulerDeck, setRulerDeck] = useState<number[]>(() => buildIndexDeck(RULER_CHALLENGES.length));
+  const [pencilOffset, setPencilOffset] = useState(1);
   const [rulerGuess, setRulerGuess] = useState('');
+  const [rulerStatus, setRulerStatus] = useState<'idle' | 'ok' | 'try'>('idle');
   const [rulerMsg, setRulerMsg] = useState<string | null>(null);
-  const targetPencilCm = [7, 11, 5, 9, 13, 6][rulerRound % 6];
+  const activeRuler = RULER_CHALLENGES[rulerDeck[0] ?? 0];
 
-  // 2. Balanza & Capacidad
-  const [balRound, setBalRound] = useState(0);
+  // 2. Balanza & Capacidad (shuffled non-repeating illustrated pairs + Beaker target challenge)
+  const [balDeck, setBalDeck] = useState<number[]>(() => buildIndexDeck(BALANCE_SCENARIOS.length));
+  const [balStatus, setBalStatus] = useState<'idle' | 'ok' | 'try'>('idle');
   const [balMsg, setBalMsg] = useState<string | null>(null);
-  const balanceItems = useMemo(() => {
-    const sets = [
-      { left: 'Sandía', leftKg: 4, right: 'Manzana', rightKg: 0.2, heavier: 'left' as const },
-      { left: 'Cuaderno', leftKg: 0.4, right: 'Morral con libros', rightKg: 3, heavier: 'right' as const },
-      { left: 'Perro', leftKg: 12, right: 'Gato', rightKg: 4, heavier: 'left' as const },
-    ];
-    return sets[balRound % sets.length];
-  }, [balRound]);
+  const balanceItems = BALANCE_SCENARIOS[balDeck[0] ?? 0];
 
   const [beakerMl, setBeakerMl] = useState(250);
+  const [beakerDeck, setBeakerDeck] = useState<number[]>(() => buildIndexDeck(BEAKER_TARGETS.length));
+  const [beakerStatus, setBeakerStatus] = useState<'idle' | 'ok' | 'try'>('idle');
+  const [beakerMsg, setBeakerMsg] = useState<string | null>(null);
+  const targetBeakerMl = BEAKER_TARGETS[beakerDeck[0] ?? 0];
 
-  // 3. Reloj interactivo (manecilla roja hora, azul minutos)
+  // 3. Reloj interactivo (shuffled 16+ times + 2 modes: poner manecillas / leer reloj)
+  const [clockMode, setClockMode] = useState<'poner' | 'leer'>('poner');
   const [clockHour, setClockHour] = useState(3);
   const [clockMinute, setClockMinute] = useState(0);
-  const [clockRound, setClockRound] = useState(0);
+  const [clockDeck, setClockDeck] = useState<number[]>(() => buildIndexDeck(CLOCK_PRESETS.length));
+  const [clockStatus, setClockStatus] = useState<'idle' | 'ok' | 'try'>('idle');
   const [clockMsg, setClockMsg] = useState<string | null>(null);
+  const targetTime = CLOCK_PRESETS[clockDeck[0] ?? 0];
 
-  const targetTime = useMemo(() => {
-    const presets = [
-      { h: 4, m: 30, text: 'cuatro y media' },
-      { h: 7, m: 15, text: 'siete y cuarto' },
-      { h: 9, m: 45, text: 'nueve y cuarenta y cinco' },
-      { h: 2, m: 0, text: 'dos en punto' },
-      { h: 11, m: 20, text: 'once y veinte' },
-    ];
-    return presets[clockRound % presets.length];
-  }, [clockRound]);
+  const readOptions = useMemo(() => {
+    const correctStr = formatClockText(targetTime.h, targetTime.m);
+    const distractors = shuffleArray(
+      CLOCK_PRESETS.filter((p) => formatClockText(p.h, p.m) !== correctStr)
+    )
+      .slice(0, 3)
+      .map((p) => formatClockText(p.h, p.m));
+    return shuffleArray([correctStr, ...distractors]);
+  }, [targetTime]);
 
-  // 4. La Tienda de Don Pedro
+  const advanceClockRound = () => {
+    setClockDeck((prev) => {
+      const last = prev[0];
+      const rest = prev.slice(1);
+      return rest.length > 0 ? rest : buildIndexDeck(CLOCK_PRESETS.length, last);
+    });
+    setClockStatus('idle');
+    setClockMsg(null);
+    playSfx('pop', profile.sfxEnabled);
+  };
+
+  // 4. La Tienda de Don Pedro (10 illustrated products + SVG coins/bills)
   const [storeIdx, setStoreIdx] = useState(0);
   const [paidCop, setPaidCop] = useState(0);
   const [storeMode, setStoreMode] = useState<'pagar' | 'vueltas'>('pagar');
   const [changeGuess, setChangeGuess] = useState('');
+  const [storeStatus, setStoreStatus] = useState<'idle' | 'ok' | 'try'>('idle');
   const [storeMsg, setStoreMsg] = useState<string | null>(null);
 
   const activeItem = DON_PEDRO_STORE_ITEMS[storeIdx % DON_PEDRO_STORE_ITEMS.length];
   const customerBill = activeItem.priceCop <= 5000 ? 5000 : activeItem.priceCop <= 10000 ? 10000 : 20000;
   const expectedChange = customerBill - activeItem.priceCop;
 
-  const hourAngle = ((clockHour % 12) + clockMinute / 60) * 30;
-  const minuteAngle = clockMinute * 6;
+  const displayHour = clockMode === 'poner' ? clockHour : targetTime.h;
+  const displayMinute = clockMode === 'poner' ? clockMinute : targetTime.m;
+  const hourAngle = ((displayHour % 12) + displayMinute / 60) * 30;
+  const minuteAngle = displayMinute * 6;
 
   return (
     <div className="space-y-6">
@@ -102,55 +193,143 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
           <div className="lg:col-span-8 bg-white border border-slate-200 rounded-2xl p-6 space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-xl font-bold text-slate-900">Mide el lápiz con la regla</h2>
+                <h2 className="text-xl font-bold text-slate-900">Mide {activeRuler.label} con la regla</h2>
                 <p className="text-sm text-slate-600">
-                  Desliza el lápiz hasta alinearlo con el <strong>0 cm</strong> o calcula su longitud.
+                  Desliza el objeto hasta alinearlo con el <strong>0 cm</strong> o calcula su longitud.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => {
-                  setRulerRound((r) => r + 1);
+                  setRulerDeck((prev) => {
+                    const last = prev[0];
+                    const rest = prev.slice(1);
+                    return rest.length > 0 ? rest : buildIndexDeck(RULER_CHALLENGES.length, last);
+                  });
                   setPencilOffset((o) => (o === 0 ? 2 : 0));
                   setRulerGuess('');
+                  setRulerStatus('idle');
                   setRulerMsg(null);
+                  playSfx('pop', profile.sfxEnabled);
                 }}
-                className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
-                aria-label="Nuevo lápiz"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
               >
-                <RefreshCw className="w-4 h-4" />
+                <RefreshCw className="w-3.5 h-3.5" />
+                Otro objeto
               </button>
             </div>
 
             {/* Regla visual SVG 0..16 cm */}
-            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+            <div className="p-5 rounded-2xl bg-amber-50/40 border border-amber-200/70 space-y-4">
               <svg viewBox="0 0 680 150" className="w-full h-auto">
-                {/* Lápiz */}
                 <g transform={`translate(${20 + pencilOffset * 40}, 16)`}>
-                  <rect
-                    x="0"
-                    y="10"
-                    width={Math.max(20, targetPencilCm * 40 - 24)}
-                    height="24"
-                    rx="4"
-                    fill="#FACC15"
-                    stroke="#0F172A"
-                    strokeWidth="2.5"
-                  />
-                  <polygon
-                    points={`${targetPencilCm * 40 - 24},10 ${targetPencilCm * 40},22 ${
-                      targetPencilCm * 40 - 24
-                    },34`}
-                    fill="#FDE68A"
-                    stroke="#0F172A"
-                    strokeWidth="2.5"
-                  />
-                  <polygon
-                    points={`${targetPencilCm * 40 - 8},18 ${targetPencilCm * 40},22 ${
-                      targetPencilCm * 40 - 8
-                    },26`}
-                    fill="#0F172A"
-                  />
+                  {activeRuler.kind === 'lapiz' && (
+                    <>
+                      <rect
+                        x="0"
+                        y="10"
+                        width={Math.max(20, activeRuler.cm * 40 - 24)}
+                        height="24"
+                        rx="4"
+                        fill={activeRuler.colorHex}
+                        stroke="#0F172A"
+                        strokeWidth="2.5"
+                      />
+                      <polygon
+                        points={`${activeRuler.cm * 40 - 24},10 ${activeRuler.cm * 40},22 ${
+                          activeRuler.cm * 40 - 24
+                        },34`}
+                        fill="#FDE68A"
+                        stroke="#0F172A"
+                        strokeWidth="2.5"
+                      />
+                      <polygon
+                        points={`${activeRuler.cm * 40 - 8},18 ${activeRuler.cm * 40},22 ${
+                          activeRuler.cm * 40 - 8
+                        },26`}
+                        fill="#0F172A"
+                      />
+                    </>
+                  )}
+                  {activeRuler.kind === 'crayon' && (
+                    <>
+                      <rect
+                        x="0"
+                        y="8"
+                        width={Math.max(20, activeRuler.cm * 40 - 20)}
+                        height="28"
+                        rx="5"
+                        fill={activeRuler.colorHex}
+                        stroke="#0F172A"
+                        strokeWidth="2.5"
+                      />
+                      <rect x="24" y="8" width="12" height="28" fill="#0F172A" opacity="0.2" />
+                      <polygon
+                        points={`${activeRuler.cm * 40 - 20},10 ${activeRuler.cm * 40},22 ${
+                          activeRuler.cm * 40 - 20
+                        },34`}
+                        fill={activeRuler.colorHex}
+                        stroke="#0F172A"
+                        strokeWidth="2.5"
+                      />
+                    </>
+                  )}
+                  {activeRuler.kind === 'pincel' && (
+                    <>
+                      <rect
+                        x="0"
+                        y="14"
+                        width={Math.max(20, activeRuler.cm * 40 - 34)}
+                        height="16"
+                        rx="6"
+                        fill={activeRuler.colorHex}
+                        stroke="#0F172A"
+                        strokeWidth="2.5"
+                      />
+                      <rect
+                        x={activeRuler.cm * 40 - 34}
+                        y="13"
+                        width="12"
+                        height="18"
+                        fill="#CBD5E1"
+                        stroke="#0F172A"
+                        strokeWidth="2"
+                      />
+                      <path
+                        d={`M ${activeRuler.cm * 40 - 22} 12 Q ${activeRuler.cm * 40} 14 ${
+                          activeRuler.cm * 40
+                        } 22 Q ${activeRuler.cm * 40} 30 ${activeRuler.cm * 40 - 22} 32 Z`}
+                        fill="#92400E"
+                        stroke="#0F172A"
+                        strokeWidth="2.5"
+                      />
+                    </>
+                  )}
+                  {activeRuler.kind === 'llave' && (
+                    <>
+                      <circle cx="16" cy="22" r="14" fill={activeRuler.colorHex} stroke="#0F172A" strokeWidth="2.5" />
+                      <circle cx="16" cy="22" r="5" fill="#FFFBEB" stroke="#0F172A" strokeWidth="2" />
+                      <rect
+                        x="28"
+                        y="16"
+                        width={Math.max(20, activeRuler.cm * 40 - 28)}
+                        height="12"
+                        rx="3"
+                        fill={activeRuler.colorHex}
+                        stroke="#0F172A"
+                        strokeWidth="2.5"
+                      />
+                      <rect
+                        x={activeRuler.cm * 40 - 16}
+                        y="28"
+                        width="12"
+                        height="10"
+                        fill={activeRuler.colorHex}
+                        stroke="#0F172A"
+                        strokeWidth="2"
+                      />
+                    </>
+                  )}
                 </g>
 
                 {/* Regla */}
@@ -187,7 +366,7 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
 
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-slate-600" htmlFor="pencil-pos">
-                  Mover posición inicial del lápiz ({pencilOffset} cm)
+                  Mover posición inicial ({pencilOffset} cm)
                 </label>
                 <input
                   id="pencil-pos"
@@ -219,12 +398,15 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
             <button
               type="button"
               onClick={() => {
-                if (Number(rulerGuess) === targetPencilCm) {
-                  setRulerMsg(`¡Exacto! El lápiz mide ${targetPencilCm} cm (+2 estrellas).`);
+                if (rulerGuess !== '' && Number(rulerGuess) === activeRuler.cm) {
+                  setRulerStatus('ok');
+                  setRulerMsg(`¡Exacto, ${profile.name}! Mide ${activeRuler.cm} cm (+2 estrellas).`);
                   playSfx('success', profile.sfxEnabled);
-                  onAward(`med_regla_${rulerRound}`, 2);
+                  speakSpanish(`¡Exacto! Mide ${activeRuler.cm} centímetros.`, profile.voiceEnabled);
+                  onAward(`med_regla_${activeRuler.cm}_${activeRuler.kind}`, 2);
                 } else {
-                  setRulerMsg('Alinea la base del lápiz en el 0 de la regla para medir mejor.');
+                  setRulerStatus('try');
+                  setRulerMsg('Alinea el comienzo del objeto con el número 0 de la regla para medir mejor.');
                   playSfx('tryAgain', profile.sfxEnabled);
                 }
               }}
@@ -233,9 +415,11 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
               Comprobar medida
             </button>
             {rulerMsg && (
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-sm text-slate-800">
-                {rulerMsg}
-              </div>
+              <MascotSpeechBubble
+                mascot={profile.mascot}
+                tone={rulerStatus === 'ok' ? 'success' : 'try'}
+                message={rulerMsg}
+              />
             )}
           </div>
         </div>
@@ -253,8 +437,14 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
               <button
                 type="button"
                 onClick={() => {
-                  setBalRound((r) => r + 1);
+                  setBalDeck((prev) => {
+                    const last = prev[0];
+                    const rest = prev.slice(1);
+                    return rest.length > 0 ? rest : buildIndexDeck(BALANCE_SCENARIOS.length, last);
+                  });
+                  setBalStatus('idle');
                   setBalMsg(null);
+                  playSfx('pop', profile.sfxEnabled);
                 }}
                 className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
                 aria-label="Nueva balanza"
@@ -263,18 +453,20 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
               </button>
             </div>
 
-            <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col items-center gap-4">
+            <div className="p-6 rounded-2xl bg-amber-50/40 border border-amber-200/70 flex flex-col items-center gap-4">
               <div
-                className={`w-full max-w-sm flex items-center justify-between px-4 py-3 border-b-4 border-slate-800 transition-transform ${
+                className={`w-full max-w-sm flex items-center justify-between gap-3 px-4 py-3 border-b-4 border-slate-800 transition-transform ${
                   balanceItems.heavier === 'left' ? '-rotate-6' : 'rotate-6'
                 }`}
               >
-                <div className="px-4 py-2 rounded-xl bg-white border border-slate-300 text-center">
-                  <div className="font-bold text-slate-900">{balanceItems.left}</div>
+                <div className="px-4 py-2.5 rounded-2xl bg-white border border-slate-300 text-center flex flex-col items-center gap-1 min-w-[110px]">
+                  <CurriculumPicture picture={balanceItems.leftPic} className="w-12 h-12" />
+                  <div className="font-bold text-sm text-slate-900">{balanceItems.left}</div>
                   <div className="text-xs font-mono text-slate-500">{balanceItems.leftKg} kg</div>
                 </div>
-                <div className="px-4 py-2 rounded-xl bg-white border border-slate-300 text-center">
-                  <div className="font-bold text-slate-900">{balanceItems.right}</div>
+                <div className="px-4 py-2.5 rounded-2xl bg-white border border-slate-300 text-center flex flex-col items-center gap-1 min-w-[110px]">
+                  <CurriculumPicture picture={balanceItems.rightPic} className="w-12 h-12" />
+                  <div className="font-bold text-sm text-slate-900">{balanceItems.right}</div>
                   <div className="text-xs font-mono text-slate-500">{balanceItems.rightKg} kg</div>
                 </div>
               </div>
@@ -284,43 +476,69 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
             <div className="grid grid-cols-2 gap-3">
               {(['left', 'right'] as const).map((side) => {
                 const label = side === 'left' ? balanceItems.left : balanceItems.right;
+                const pic = side === 'left' ? balanceItems.leftPic : balanceItems.rightPic;
                 return (
                   <button
                     key={side}
                     type="button"
                     onClick={() => {
                       if (side === balanceItems.heavier) {
-                        setBalMsg(`¡Correcto! ${label} tiene mayor masa.`);
+                        setBalStatus('ok');
+                        setBalMsg(`¡Correcto, ${profile.name}! ${label} tiene mayor masa.`);
                         playSfx('success', profile.sfxEnabled);
-                        onAward(`med_bal_${balRound}`, 2);
+                        speakSpanish(`¡Correcto! Pesa más ${label}.`, profile.voiceEnabled);
+                        onAward(`med_bal_${balanceItems.left}_${balanceItems.right}`, 2);
                       } else {
+                        setBalStatus('try');
                         setBalMsg('Observa qué lado de la balanza se inclina hacia abajo.');
                         playSfx('tryAgain', profile.sfxEnabled);
                       }
                     }}
-                    className="py-3 px-4 rounded-xl border border-slate-200 bg-white hover:border-amber-600 hover:bg-amber-50 font-semibold text-slate-900 cursor-pointer"
+                    className="py-3 px-3 rounded-xl border border-slate-200 bg-white hover:border-amber-600 hover:bg-amber-50 font-semibold text-sm text-slate-900 flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    Pesa más: {label}
+                    <CurriculumPicture picture={pic} className="w-7 h-7 shrink-0" />
+                    <span>Pesa más: {label}</span>
                   </button>
                 );
               })}
             </div>
             {balMsg && (
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-sm text-slate-800">
-                {balMsg}
-              </div>
+              <MascotSpeechBubble
+                mascot={profile.mascot}
+                tone={balStatus === 'ok' ? 'success' : 'try'}
+                message={balMsg}
+              />
             )}
           </div>
 
           <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
-            <div>
-              <h2 className="text-xl font-bold text-slate-900">Vaso medidor: Litros y Mililitros</h2>
-              <p className="text-sm text-slate-600">
-                Recuerda: <strong>1 Litro (L) = 1.000 mililitros (ml)</strong>.
-              </p>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">Vaso medidor: Litros y ml</h2>
+                <p className="text-sm text-slate-600">
+                  Reto: llena el vaso hasta <strong>{targetBeakerMl} ml</strong> (1 L = 1.000 ml).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setBeakerDeck((prev) => {
+                    const last = prev[0];
+                    const rest = prev.slice(1);
+                    return rest.length > 0 ? rest : buildIndexDeck(BEAKER_TARGETS.length, last);
+                  });
+                  setBeakerStatus('idle');
+                  setBeakerMsg(null);
+                  playSfx('pop', profile.sfxEnabled);
+                }}
+                className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
+                aria-label="Otro nivel de agua"
+              >
+                <RefreshCw className="w-4 h-4" />
+              </button>
             </div>
 
-            <div className="flex items-center justify-around p-6 rounded-2xl bg-slate-50 border border-slate-200">
+            <div className="flex items-center justify-around p-6 rounded-2xl bg-sky-50/40 border border-sky-200/70">
               <div className="relative w-28 h-48 rounded-b-2xl border-4 border-slate-800 bg-white overflow-hidden flex items-end">
                 <div
                   className="w-full bg-sky-400 transition-all"
@@ -343,9 +561,9 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
               </div>
             </div>
 
-            <div className="space-y-1">
+            <div className="space-y-2">
               <label className="text-xs font-semibold text-slate-600" htmlFor="beaker-slider">
-                Nivel de agua: {beakerMl} ml
+                Nivel de agua: {beakerMl} ml (Meta: {targetBeakerMl} ml)
               </label>
               <input
                 id="beaker-slider"
@@ -358,6 +576,33 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
                 className="w-full accent-sky-600"
               />
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (beakerMl === targetBeakerMl) {
+                  setBeakerStatus('ok');
+                  setBeakerMsg(`¡Exacto! Llenaste el vaso con ${targetBeakerMl} ml (+2 estrellas).`);
+                  playSfx('success', profile.sfxEnabled);
+                  onAward(`med_beaker_${targetBeakerMl}`, 2);
+                } else {
+                  setBeakerStatus('try');
+                  setBeakerMsg(`Mueve el agua hasta ${targetBeakerMl} ml (ahora tienes ${beakerMl} ml).`);
+                  playSfx('tryAgain', profile.sfxEnabled);
+                }
+              }}
+              className="w-full py-2.5 rounded-xl bg-sky-600 text-white font-semibold hover:bg-sky-700 cursor-pointer"
+            >
+              Comprobar nivel
+            </button>
+
+            {beakerMsg && (
+              <MascotSpeechBubble
+                mascot={profile.mascot}
+                tone={beakerStatus === 'ok' ? 'success' : 'try'}
+                message={beakerMsg}
+              />
+            )}
           </div>
         </div>
       )}
@@ -366,28 +611,57 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
       {tab === 'reloj' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-xl font-bold text-slate-900">Pon las manecillas del reloj</h2>
+                <h2 className="text-xl font-bold text-slate-900">
+                  {clockMode === 'poner' ? 'Pon las manecillas del reloj' : '¿Qué hora marca el reloj?'}
+                </h2>
                 <p className="text-sm text-slate-600">
                   La aguja <strong className="text-rose-600">roja corta</strong> marca la hora y la{' '}
                   <strong className="text-blue-600">azul larga</strong> los minutos.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setClockRound((r) => r + 1);
-                  setClockMsg(null);
-                }}
-                className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
-                aria-label="Nueva hora"
-              >
-                <RefreshCw className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClockMode('poner');
+                      setClockStatus('idle');
+                      setClockMsg(null);
+                    }}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
+                      clockMode === 'poner' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                    }`}
+                  >
+                    Mover agujas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClockMode('leer');
+                      setClockStatus('idle');
+                      setClockMsg(null);
+                    }}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
+                      clockMode === 'leer' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                    }`}
+                  >
+                    Leer reloj
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={advanceClockRound}
+                  className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
+                  aria-label="Nueva hora"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center justify-around gap-6 py-4 rounded-2xl bg-slate-50 border border-slate-200">
+            <div className="flex flex-col sm:flex-row items-center justify-around gap-6 py-4 rounded-2xl bg-amber-50/40 border border-amber-200/70">
               <svg viewBox="0 0 240 240" className="w-56 h-56 shrink-0">
                 <circle cx="120" cy="120" r="106" fill="#FFFFFF" stroke="#0F172A" strokeWidth="4" />
                 {Array.from({ length: 12 }, (_, idx) => {
@@ -410,7 +684,6 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
                     </text>
                   );
                 })}
-                {/* Manecilla Hora (Roja corta) */}
                 <line
                   x1="120"
                   y1="120"
@@ -421,7 +694,6 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
                   strokeLinecap="round"
                   transform={`rotate(${hourAngle} 120 120)`}
                 />
-                {/* Manecilla Minutos (Azul larga) */}
                 <line
                   x1="120"
                   y1="120"
@@ -435,69 +707,97 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
                 <circle cx="120" cy="120" r="6" fill="#0F172A" />
               </svg>
 
-              <div className="space-y-4 w-full max-w-[220px]">
-                <div className="p-3 rounded-xl bg-white border border-slate-200 text-center font-mono font-bold text-3xl text-slate-900 tabular-nums">
-                  {clockHour}:{clockMinute.toString().padStart(2, '0')}
-                </div>
+              {clockMode === 'poner' ? (
+                <div className="space-y-4 w-full max-w-[220px]">
+                  <div className="p-3 rounded-xl bg-white border border-slate-200 text-center font-mono font-bold text-3xl text-slate-900 tabular-nums">
+                    {formatClockText(clockHour, clockMinute)}
+                  </div>
 
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs font-semibold text-rose-700">
-                    <span>Hora (roja)</span>
-                    <span>{clockHour}</span>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs font-semibold text-rose-700">
+                      <span>Hora (roja)</span>
+                      <span>{clockHour}</span>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClockHour((h) => (h === 1 ? 12 : h - 1));
+                          playSfx('pop', profile.sfxEnabled);
+                        }}
+                        className="flex-1 py-2 rounded-lg border border-slate-200 bg-white font-bold cursor-pointer"
+                      >
+                        −1 h
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClockHour((h) => (h === 12 ? 1 : h + 1));
+                          playSfx('pop', profile.sfxEnabled);
+                        }}
+                        className="flex-1 py-2 rounded-lg bg-rose-600 text-white font-bold cursor-pointer"
+                      >
+                        +1 h
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setClockHour((h) => (h === 1 ? 12 : h - 1));
-                        playSfx('pop', profile.sfxEnabled);
-                      }}
-                      className="flex-1 py-2 rounded-lg border border-slate-200 bg-white font-bold cursor-pointer"
-                    >
-                      −1 h
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setClockHour((h) => (h === 12 ? 1 : h + 1));
-                        playSfx('pop', profile.sfxEnabled);
-                      }}
-                      className="flex-1 py-2 rounded-lg bg-rose-600 text-white font-bold cursor-pointer"
-                    >
-                      +1 h
-                    </button>
-                  </div>
-                </div>
 
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs font-semibold text-blue-700">
-                    <span>Minutos (azul)</span>
-                    <span>{clockMinute.toString().padStart(2, '0')}</span>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setClockMinute((m) => (m === 0 ? 55 : m - 5));
-                        playSfx('pop', profile.sfxEnabled);
-                      }}
-                      className="flex-1 py-2 rounded-lg border border-slate-200 bg-white font-bold cursor-pointer"
-                    >
-                      −5 m
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setClockMinute((m) => (m === 55 ? 0 : m + 5));
-                        playSfx('pop', profile.sfxEnabled);
-                      }}
-                      className="flex-1 py-2 rounded-lg bg-blue-600 text-white font-bold cursor-pointer"
-                    >
-                      +5 m
-                    </button>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs font-semibold text-blue-700">
+                      <span>Minutos (azul)</span>
+                      <span>{clockMinute.toString().padStart(2, '0')}</span>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClockMinute((m) => (m === 0 ? 55 : m - 5));
+                          playSfx('pop', profile.sfxEnabled);
+                        }}
+                        className="flex-1 py-2 rounded-lg border border-slate-200 bg-white font-bold cursor-pointer"
+                      >
+                        −5 m
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClockMinute((m) => (m === 55 ? 0 : m + 5));
+                          playSfx('pop', profile.sfxEnabled);
+                        }}
+                        className="flex-1 py-2 rounded-lg bg-blue-600 text-white font-bold cursor-pointer"
+                      >
+                        +5 m
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3 w-full max-w-[240px]">
+                  {readOptions.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => {
+                        const expected = formatClockText(targetTime.h, targetTime.m);
+                        if (opt === expected) {
+                          setClockStatus('ok');
+                          setClockMsg(`¡Muy bien! Son las ${targetTime.text} (+2 estrellas).`);
+                          playSfx('success', profile.sfxEnabled);
+                          speakSpanish(`¡Correcto! Son las ${targetTime.text}.`, profile.voiceEnabled);
+                          onAward(`med_clock_read_${targetTime.h}_${targetTime.m}`, 2);
+                        } else {
+                          setClockStatus('try');
+                          setClockMsg('Mira primero la aguja roja corta y luego cuenta de 5 en 5 en la azul.');
+                          playSfx('tryAgain', profile.sfxEnabled);
+                        }
+                      }}
+                      className="py-3 px-4 rounded-xl border border-slate-200 bg-white hover:border-sky-600 hover:bg-sky-50 font-mono font-bold text-xl text-slate-900 tabular-nums cursor-pointer"
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -506,14 +806,23 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
               <div>
                 <div className="text-xs text-slate-500">Reto del reloj</div>
                 <div className="text-2xl font-bold text-slate-900">
-                  Pon las {targetTime.h}:{targetTime.m.toString().padStart(2, '0')}
+                  {clockMode === 'poner'
+                    ? `Pon las ${formatClockText(targetTime.h, targetTime.m)}`
+                    : 'Elige la hora correcta'}
                 </div>
-                <div className="text-sm text-slate-600 capitalize">({targetTime.text})</div>
+                {clockMode === 'poner' && (
+                  <div className="text-sm text-slate-600 capitalize">({targetTime.text})</div>
+                )}
               </div>
               <button
                 type="button"
                 onClick={() =>
-                  speakSpanish(`Pon el reloj en las ${targetTime.text}`, profile.voiceEnabled)
+                  speakSpanish(
+                    clockMode === 'poner'
+                      ? `Pon el reloj en las ${targetTime.text}`
+                      : 'Observa las agujas y elige la hora correcta',
+                    profile.voiceEnabled
+                  )
                 }
                 className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
                 aria-label="Escuchar hora"
@@ -522,26 +831,33 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                if (clockHour === targetTime.h && clockMinute === targetTime.m) {
-                  setClockMsg('¡Hora exacta! Dominas el reloj análogo (+2 estrellas).');
-                  playSfx('success', profile.sfxEnabled);
-                  onAward(`med_clock_${clockRound}`, 2);
-                } else {
-                  setClockMsg(`Tu reloj marca las ${clockHour}:${clockMinute.toString().padStart(2, '0')}.`);
-                  playSfx('tryAgain', profile.sfxEnabled);
-                }
-              }}
-              className="w-full py-3 rounded-xl bg-sky-600 text-white font-semibold hover:bg-sky-700 cursor-pointer"
-            >
-              Comprobar hora
-            </button>
+            {clockMode === 'poner' && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (clockHour === targetTime.h && clockMinute === targetTime.m) {
+                    setClockStatus('ok');
+                    setClockMsg('¡Hora exacta! Dominas el reloj análogo (+2 estrellas).');
+                    playSfx('success', profile.sfxEnabled);
+                    speakSpanish(`¡Hora exacta! Las ${targetTime.text}.`, profile.voiceEnabled);
+                    onAward(`med_clock_${targetTime.h}_${targetTime.m}`, 2);
+                  } else {
+                    setClockStatus('try');
+                    setClockMsg(`Tu reloj marca las ${formatClockText(clockHour, clockMinute)}.`);
+                    playSfx('tryAgain', profile.sfxEnabled);
+                  }
+                }}
+                className="w-full py-3 rounded-xl bg-sky-600 text-white font-semibold hover:bg-sky-700 cursor-pointer"
+              >
+                Comprobar hora
+              </button>
+            )}
             {clockMsg && (
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-sm text-slate-800">
-                {clockMsg}
-              </div>
+              <MascotSpeechBubble
+                mascot={profile.mascot}
+                tone={clockStatus === 'ok' ? 'success' : 'try'}
+                message={clockMsg}
+              />
             )}
           </div>
         </div>
@@ -555,40 +871,63 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
               <div>
                 <h2 className="text-xl font-bold text-slate-900">La Tienda de Don Pedro</h2>
                 <p className="text-sm text-slate-600">
-                  Usa monedas y billetes colombianos reales para pagar o entregar vueltas exactas.
+                  Elige un producto y usa monedas y billetes colombianos reales para pagar o dar vueltas.
                 </p>
               </div>
-              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
-                    setStoreMode('pagar');
+                    let next = Math.floor(Math.random() * DON_PEDRO_STORE_ITEMS.length);
+                    while (next === storeIdx) {
+                      next = Math.floor(Math.random() * DON_PEDRO_STORE_ITEMS.length);
+                    }
+                    setStoreIdx(next);
                     setPaidCop(0);
-                    setStoreMsg(null);
-                  }}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
-                    storeMode === 'pagar' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-                  }`}
-                >
-                  Pagar exacto
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStoreMode('vueltas');
                     setChangeGuess('');
+                    setStoreStatus('idle');
                     setStoreMsg(null);
+                    playSfx('pop', profile.sfxEnabled);
                   }}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
-                    storeMode === 'vueltas' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-                  }`}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
                 >
-                  Dar vueltas
+                  <Shuffle className="w-3.5 h-3.5" />
+                  Pedido sorpresa
                 </button>
+                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStoreMode('pagar');
+                      setPaidCop(0);
+                      setStoreStatus('idle');
+                      setStoreMsg(null);
+                    }}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
+                      storeMode === 'pagar' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                    }`}
+                  >
+                    Pagar exacto
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStoreMode('vueltas');
+                      setChangeGuess('');
+                      setStoreStatus('idle');
+                      setStoreMsg(null);
+                    }}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
+                      storeMode === 'vueltas' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                    }`}
+                  >
+                    Dar vueltas
+                  </button>
+                </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
               {DON_PEDRO_STORE_ITEMS.map((item, idx) => (
                 <button
                   key={item.id}
@@ -597,18 +936,19 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
                     setStoreIdx(idx);
                     setPaidCop(0);
                     setChangeGuess('');
+                    setStoreStatus('idle');
                     setStoreMsg(null);
                     playSfx('pop', profile.sfxEnabled);
                   }}
-                  className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                  className={`p-3 rounded-xl border text-center flex flex-col items-center gap-1.5 transition-colors cursor-pointer ${
                     idx === storeIdx
                       ? 'border-amber-600 bg-amber-50'
                       : 'border-slate-200 bg-white hover:bg-slate-50'
                   }`}
                 >
-                  <div className="text-xs text-slate-500">{item.category}</div>
-                  <div className="text-sm font-bold text-slate-900 mt-0.5">{item.name}</div>
-                  <div className="text-base font-mono font-bold text-emerald-700 mt-1 tabular-nums">
+                  <CurriculumPicture picture={item.picture} className="w-11 h-11" />
+                  <div className="text-xs font-bold text-slate-900 leading-tight">{item.name}</div>
+                  <div className="text-xs font-mono font-bold text-emerald-700 tabular-nums">
                     {formatCop(item.priceCop)}
                   </div>
                 </button>
@@ -618,9 +958,9 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
             {storeMode === 'pagar' && (
               <div className="space-y-3 pt-2 border-t border-slate-100">
                 <div className="text-xs font-semibold text-slate-500">
-                  Toca monedas y billetes para sumar al mostrador
+                  Toca monedas y billetes colombianos para sumar al mostrador
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2.5">
                   {COLOMBIAN_CURRENCY.map((c) => (
                     <button
                       key={c.value}
@@ -629,8 +969,10 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
                         setPaidCop((v) => v + c.value);
                         playSfx('pop', profile.sfxEnabled);
                       }}
-                      className={`px-3.5 py-2 border-2 font-mono font-bold text-sm transition-transform hover:scale-105 cursor-pointer ${
-                        c.kind === 'coin' ? 'rounded-full' : 'rounded-lg'
+                      className={`border-2 font-mono font-bold transition-transform hover:scale-105 cursor-pointer flex items-center justify-center ${
+                        c.kind === 'coin'
+                          ? 'w-14 h-14 rounded-full text-xs shadow-xs'
+                          : 'px-3.5 py-2.5 rounded-lg text-sm min-w-[92px] shadow-xs'
                       } ${c.accentClass}`}
                     >
                       {c.label}
@@ -642,11 +984,16 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
           </div>
 
           <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
-            <div>
-              <div className="text-xs text-slate-500">Producto seleccionado</div>
-              <div className="text-xl font-bold text-slate-900">{activeItem.name}</div>
-              <div className="text-3xl font-mono font-bold text-emerald-700 tabular-nums mt-1">
-                {formatCop(activeItem.priceCop)}
+            <div className="flex items-center gap-4">
+              <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 shrink-0">
+                <CurriculumPicture picture={activeItem.picture} className="w-16 h-16" />
+              </div>
+              <div>
+                <div className="text-xs text-slate-500">{activeItem.category}</div>
+                <div className="text-xl font-bold text-slate-900">{activeItem.name}</div>
+                <div className="text-3xl font-mono font-bold text-emerald-700 tabular-nums mt-0.5">
+                  {formatCop(activeItem.priceCop)}
+                </div>
               </div>
             </div>
 
@@ -670,10 +1017,13 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
                     type="button"
                     onClick={() => {
                       if (paidCop === activeItem.priceCop) {
-                        setStoreMsg(`¡Pago exacto de ${formatCop(paidCop)}! +3 estrellas.`);
+                        setStoreStatus('ok');
+                        setStoreMsg(`¡Pago exacto de ${formatCop(paidCop)}, ${profile.name}! +3 estrellas.`);
                         playSfx('success', profile.sfxEnabled);
+                        speakSpanish(`¡Pago exacto! Muchas gracias.`, profile.voiceEnabled);
                         onAward(`med_store_pay_${activeItem.id}`, 3);
                       } else {
+                        setStoreStatus('try');
                         setStoreMsg(
                           paidCop < activeItem.priceCop
                             ? `Te faltan ${formatCop(activeItem.priceCop - paidCop)}.`
@@ -711,11 +1061,14 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
                 <button
                   type="button"
                   onClick={() => {
-                    if (Number(changeGuess) === expectedChange) {
+                    if (changeGuess !== '' && Number(changeGuess) === expectedChange) {
+                      setStoreStatus('ok');
                       setStoreMsg(`¡Exacto! Las vueltas son ${formatCop(expectedChange)} (+3 estrellas).`);
                       playSfx('success', profile.sfxEnabled);
+                      speakSpanish(`¡Muy bien! Las vueltas son exactas.`, profile.voiceEnabled);
                       onAward(`med_store_change_${activeItem.id}`, 3);
                     } else {
+                      setStoreStatus('try');
                       setStoreMsg(`Resta ${formatCop(customerBill)} − ${formatCop(activeItem.priceCop)}.`);
                       playSfx('tryAgain', profile.sfxEnabled);
                     }
@@ -728,9 +1081,11 @@ export const MedidasWorld: React.FC<MedidasWorldProps> = ({ profile, onAward }) 
             )}
 
             {storeMsg && (
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-sm text-slate-800">
-                {storeMsg}
-              </div>
+              <MascotSpeechBubble
+                mascot={profile.mascot}
+                tone={storeStatus === 'ok' ? 'success' : 'try'}
+                message={storeMsg}
+              />
             )}
           </div>
         </div>

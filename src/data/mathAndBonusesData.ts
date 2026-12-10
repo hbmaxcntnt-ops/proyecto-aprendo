@@ -1,3 +1,5 @@
+import { PictureKey } from '../components/MascotSvg';
+
 export interface MathWordProblem {
   id: string;
   context: string;
@@ -5,6 +7,7 @@ export interface MathWordProblem {
   answer: number;
   unit: string;
   hint: string;
+  picture: PictureKey;
 }
 
 export const MATH_WORD_PROBLEMS: MathWordProblem[] = [
@@ -15,6 +18,7 @@ export const MATH_WORD_PROBLEMS: MathWordProblem[] = [
     answer: 83,
     unit: 'sacos',
     hint: 'Suma 48 + 35.',
+    picture: 'saco',
   },
   {
     id: 'prob_panaderia',
@@ -23,6 +27,7 @@ export const MATH_WORD_PROBLEMS: MathWordProblem[] = [
     answer: 46,
     unit: 'pandebonos',
     hint: 'Resta 120 − 74.',
+    picture: 'pandebono',
   },
   {
     id: 'prob_bus',
@@ -31,6 +36,7 @@ export const MATH_WORD_PROBLEMS: MathWordProblem[] = [
     answer: 54,
     unit: 'estudiantes',
     hint: 'Multiplica 9 × 6.',
+    picture: 'bus',
   },
   {
     id: 'prob_dulces',
@@ -39,6 +45,7 @@ export const MATH_WORD_PROBLEMS: MathWordProblem[] = [
     answer: 9,
     unit: 'dulces',
     hint: 'Divide 36 ÷ 4.',
+    picture: 'dulce',
   },
   {
     id: 'prob_auditorio',
@@ -47,14 +54,106 @@ export const MATH_WORD_PROBLEMS: MathWordProblem[] = [
     answer: 96,
     unit: 'sillas',
     hint: 'Multiplica 8 × 12.',
+    picture: 'silla',
   },
   {
     id: 'prob_estadio',
-    context: 'Estadio de fútbol',
-    question: 'A la tribuna norte entraron 245 personas y luego llegaron 130 más. ¿Cuántas personas hay ahora en la tribuna?',
-    answer: 375,
-    unit: 'personas',
-    hint: 'Suma 245 + 130.',
+    context: 'Partido en el parque',
+    question: 'En la cancha había 24 pelotas guardadas y trajeron 18 pelotas nuevas. ¿Cuántas pelotas hay ahora?',
+    answer: 42,
+    unit: 'pelotas',
+    hint: 'Suma 24 + 18.',
+    picture: 'pelota',
+  },
+  {
+    id: 'prob_manzanas',
+    context: 'Mercado de frutas',
+    question: 'Doña Rosa tenía 65 manzanas rojas y vendió 29 en la mañana. ¿Cuántas manzanas le quedaron?',
+    answer: 36,
+    unit: 'manzanas',
+    hint: 'Resta 65 − 29.',
+    picture: 'manzana',
+  },
+  {
+    id: 'prob_mangos',
+    context: 'Cosecha de mango',
+    question: 'Cada canasta tiene 7 mangos dulces. Si recogieron 8 canastas completas, ¿cuántos mangos hay?',
+    answer: 56,
+    unit: 'mangos',
+    hint: 'Multiplica 7 × 8.',
+    picture: 'mango',
+  },
+  {
+    id: 'prob_galletas',
+    context: 'Lonchera escolar',
+    question: 'Lucas horneó 45 galletas y las repartió por igual en 5 cajas. ¿Cuántas galletas puso en cada caja?',
+    answer: 9,
+    unit: 'galletas',
+    hint: 'Divide 45 ÷ 5.',
+    picture: 'galleta',
+  },
+  {
+    id: 'prob_libros',
+    context: 'Biblioteca infantil',
+    question: 'En un estante hay 57 libros de cuentos y 38 libros de animales. ¿Cuántos libros hay en total?',
+    answer: 95,
+    unit: 'libros',
+    hint: 'Suma 57 + 38.',
+    picture: 'libro',
+  },
+  {
+    id: 'prob_fresas',
+    context: 'Postre familiar',
+    question: 'Tenían 42 fresas en la mesa y se comieron 17 con crema. ¿Cuántas fresas quedaron?',
+    answer: 25,
+    unit: 'fresas',
+    hint: 'Resta 42 − 17.',
+    picture: 'fresa',
+  },
+  {
+    id: 'prob_colores',
+    context: 'Salón de arte',
+    question: 'Hay 6 cajas de colores y cada caja trae 12 lápices. ¿Cuántos lápices de colores hay en total?',
+    answer: 72,
+    unit: 'lápices',
+    hint: 'Multiplica 6 × 12.',
+    picture: 'colores',
+  },
+  {
+    id: 'prob_arepas',
+    context: 'Desayuno en Medellín',
+    question: 'Si una bandeja trae 32 arepas y se sirven 4 arepas por plato, ¿cuántos platos alcanzan?',
+    answer: 8,
+    unit: 'platos',
+    hint: 'Divide 32 ÷ 4.',
+    picture: 'arepa',
+  },
+  {
+    id: 'prob_globos',
+    context: 'Decoración del patio',
+    question: 'Inflaron 28 globos rojos y 34 globos azules para la fiesta. ¿Cuántos globos inflaron en total?',
+    answer: 62,
+    unit: 'globos',
+    hint: 'Suma 28 + 34.',
+    picture: 'globo',
+  },
+  {
+    id: 'prob_bananos',
+    context: 'Tienda escolar',
+    question: 'En la tienda había 90 bananos y compraron 35 para la merienda. ¿Cuántos bananos quedan?',
+    answer: 55,
+    unit: 'bananos',
+    hint: 'Resta 90 − 35.',
+    picture: 'banano',
+  },
+  {
+    id: 'prob_naranjas',
+    context: 'Jugo natural',
+    question: 'Para cada jarra de jugo usan 5 naranjas. ¿Cuántas naranjas necesitan para preparar 9 jarras?',
+    answer: 45,
+    unit: 'naranjas',
+    hint: 'Multiplica 5 × 9.',
+    picture: 'naranja',
   },
 ];
 
@@ -63,15 +162,20 @@ export interface StoreItem {
   name: string;
   priceCop: number;
   category: string;
+  picture: PictureKey;
 }
 
 export const DON_PEDRO_STORE_ITEMS: StoreItem[] = [
-  { id: 'item_arepa', name: 'Arepa con queso', priceCop: 2500, category: 'Comida' },
-  { id: 'item_jugo', name: 'Jugo de mango', priceCop: 1800, category: 'Bebida' },
-  { id: 'item_cuaderno', name: 'Cuaderno cuadriculado', priceCop: 4500, category: 'Papelería' },
-  { id: 'item_lapiz', name: 'Caja de colores', priceCop: 7000, category: 'Papelería' },
-  { id: 'item_pelota', name: 'Pelota saltarina', priceCop: 12000, category: 'Juguete' },
-  { id: 'item_pan', name: 'Bolsa de pandebonos', priceCop: 3200, category: 'Panadería' },
+  { id: 'item_arepa', name: 'Arepa con queso', priceCop: 2500, category: 'Comida', picture: 'arepa' },
+  { id: 'item_jugo', name: 'Jugo de mango', priceCop: 1800, category: 'Bebida', picture: 'jugo' },
+  { id: 'item_cuaderno', name: 'Cuaderno cuadriculado', priceCop: 4500, category: 'Papelería', picture: 'cuaderno' },
+  { id: 'item_lapiz', name: 'Caja de colores', priceCop: 7000, category: 'Papelería', picture: 'colores' },
+  { id: 'item_pelota', name: 'Pelota saltarina', priceCop: 12000, category: 'Juguete', picture: 'pelota' },
+  { id: 'item_pan', name: 'Bolsa de pandebonos', priceCop: 3200, category: 'Panadería', picture: 'pandebono' },
+  { id: 'item_helado', name: 'Helado de tres sabores', priceCop: 3500, category: 'Postre', picture: 'helado' },
+  { id: 'item_manzana', name: 'Canasta de manzanas', priceCop: 4200, category: 'Fruta', picture: 'manzana' },
+  { id: 'item_libro', name: 'Libro de cuentos', priceCop: 14500, category: 'Lectura', picture: 'libro' },
+  { id: 'item_queso', name: 'Queso campesino', priceCop: 6500, category: 'Lácteo', picture: 'queso' },
 ];
 
 export interface CopCurrency {
