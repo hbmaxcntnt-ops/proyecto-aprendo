@@ -36,6 +36,7 @@ export interface KidProfile {
   savedDrawings: SavedDrawing[];
   voiceEnabled: boolean;
   sfxEnabled: boolean;
+  preferredVoiceName?: string;
   createdAt: string;
 }
 

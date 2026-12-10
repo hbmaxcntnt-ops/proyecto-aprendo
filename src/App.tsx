@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,7 +12,7 @@ import { ProfileModal } from './components/ProfileModal';
 import { WorkbooksView } from './components/WorkbooksView';
 import { WORLDS_CATALOG } from './data/worlds';
 import { AgeFilter, AppView, KidProfile, MascotId, WorldId } from './types/aprendo';
-import { playSfx, speakSpanish, stopSpeaking } from './utils/audio';
+import { playSfx, setPreferredVoiceName, speakSpanish, stopSpeaking } from './utils/audio';
 import {
   awardProfileProgress,
   createProfile,
@@ -41,6 +41,10 @@ export default function App() {
     () => profiles.find((p) => p.id === activeId) || profiles[0],
     [profiles, activeId]
   );
+
+  useEffect(() => {
+    setPreferredVoiceName(activeProfile?.preferredVoiceName);
+  }, [activeProfile?.preferredVoiceName]);
 
   const updateActiveProfile = (updater: (p: KidProfile) => KidProfile) => {
     setProfiles((prev) => {
@@ -440,6 +444,9 @@ export default function App() {
             setActiveId(next[0].id);
             setActiveProfileId(next[0].id);
           }
+        }}
+        onSelectVoiceName={(voiceName) => {
+          updateActiveProfile((p) => ({ ...p, preferredVoiceName: voiceName }));
         }}
       />
     </div>

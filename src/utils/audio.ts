@@ -1,8 +1,15 @@
 let audioCtx: AudioContext | null = null;
+let currentAudioEl: HTMLAudioElement | null = null;
+let speakSeq = 0;
+
+const clientWavCache = new Map<string, string>();
+const MAX_CLIENT_CACHE = 100;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
-  const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  const Ctx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctx) return null;
   if (!audioCtx) {
     audioCtx = new Ctx();
@@ -72,37 +79,229 @@ export function playSfx(type: SfxType, enabled: boolean): void {
   }
 }
 
+let cachedVoices: SpeechSynthesisVoice[] = [];
+let activePreferredVoiceName: string | undefined;
+
+export function setPreferredVoiceName(name?: string): void {
+  activePreferredVoiceName = name || undefined;
+}
+
+function refreshVoices(): SpeechSynthesisVoice[] {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  const list = window.speechSynthesis.getVoices();
+  if (list.length > 0) {
+    cachedVoices = list;
+  }
+  return cachedVoices;
+}
+
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  refreshVoices();
+  window.speechSynthesis.addEventListener?.('voiceschanged', () => {
+    refreshVoices();
+  });
+}
+
+// Strictly prioritize native Latin American countries (avoiding es-US American accent)
+const LATAM_LOCALE_ORDER = [
+  'es-co',
+  'es-mx',
+  'es-ar',
+  'es-cl',
+  'es-pe',
+  'es-ec',
+  'es-ve',
+  'es-uy',
+  'es-py',
+  'es-bo',
+  'es-cr',
+  'es-pa',
+  'es-do',
+  'es-gt',
+  'es-hn',
+  'es-ni',
+  'es-pr',
+  'es-sv',
+];
+
+const LATAM_NAME_HINTS = [
+  'colombia',
+  'méxico',
+  'mexico',
+  'latino',
+  'sabina',
+  'dalia',
+  'paulina',
+  'raúl',
+  'raul',
+  'salomé',
+  'salome',
+  'gonzalo',
+  'andrea',
+  'elena',
+];
+
+function isSpanishVoice(v: SpeechSynthesisVoice): boolean {
+  const lang = v.lang.toLowerCase().replace('_', '-');
+  return lang === 'es' || lang.startsWith('es-');
+}
+
+function isNonLatamAccent(v: SpeechSynthesisVoice): boolean {
+  const lang = v.lang.toLowerCase().replace('_', '-');
+  const name = v.name.toLowerCase();
+  return (
+    lang === 'es-es' ||
+    lang === 'es-us' ||
+    name.includes('españa') ||
+    name.includes('spain') ||
+    name.includes('estados unidos') ||
+    name.includes('united states') ||
+    name.includes('helena') ||
+    name.includes('pablo') ||
+    name.includes('paloma')
+  );
+}
+
+export function getAvailableSpanishVoices(): SpeechSynthesisVoice[] {
+  const voices = refreshVoices().filter(isSpanishVoice);
+  return [...voices].sort((a, b) => {
+    const aNon = isNonLatamAccent(a) ? 1 : 0;
+    const bNon = isNonLatamAccent(b) ? 1 : 0;
+    if (aNon !== bNon) return aNon - bNon;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+function pickLocalLatinoVoice(): SpeechSynthesisVoice | undefined {
+  const spanishVoices = getAvailableSpanishVoices();
+  if (spanishVoices.length === 0) return undefined;
+
+  if (activePreferredVoiceName) {
+    const exact = spanishVoices.find((v) => v.name === activePreferredVoiceName);
+    if (exact) return exact;
+  }
+
+  const normalizeLang = (lang: string) => lang.toLowerCase().replace('_', '-');
+
+  for (const locale of LATAM_LOCALE_ORDER) {
+    const match = spanishVoices.find((v) => normalizeLang(v.lang) === locale);
+    if (match) return match;
+  }
+
+  const byHint = spanishVoices.find((v) => {
+    const name = v.name.toLowerCase();
+    return !isNonLatamAccent(v) && LATAM_NAME_HINTS.some((hint) => name.includes(hint));
+  });
+  if (byHint) return byHint;
+
+  const pureLatam = spanishVoices.find((v) => !isNonLatamAccent(v));
+  if (pureLatam) return pureLatam;
+
+  return spanishVoices[0];
+}
+
+function speakWithBrowserFallback(text: string, rate: number): void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    const preferredVoice = pickLocalLatinoVoice();
+
+    if (preferredVoice) {
+      utterance.voice = preferredVoice;
+      const cleanLang = preferredVoice.lang.replace('_', '-');
+      utterance.lang = cleanLang.toLowerCase() === 'es-419' ? 'es-MX' : cleanLang;
+    } else {
+      utterance.lang = 'es-MX';
+    }
+
+    utterance.rate = rate;
+    utterance.pitch = 1.04;
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    // Graceful fallback when speech synthesis is blocked
+  }
+}
+
 export function stopSpeaking(): void {
+  speakSeq++;
+  if (currentAudioEl) {
+    currentAudioEl.pause();
+    currentAudioEl.currentTime = 0;
+    currentAudioEl = null;
+  }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
 }
 
+function cacheWavBlobUrl(key: string, base64Audio: string): string {
+  const byteChars = atob(base64Audio);
+  const byteNumbers = new Uint8Array(byteChars.length);
+  for (let i = 0; i < byteChars.length; i++) {
+    byteNumbers[i] = byteChars.charCodeAt(i);
+  }
+  const blob = new Blob([byteNumbers], { type: 'audio/wav' });
+  const url = URL.createObjectURL(blob);
+
+  if (clientWavCache.size >= MAX_CLIENT_CACHE) {
+    const oldestKey = clientWavCache.keys().next().value;
+    if (oldestKey) {
+      const oldUrl = clientWavCache.get(oldestKey);
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+      clientWavCache.delete(oldestKey);
+    }
+  }
+  clientWavCache.set(key, url);
+  return url;
+}
+
+function playAudioUrl(url: string, rate: number, seq: number): void {
+  if (seq !== speakSeq) return;
+  const audio = new Audio(url);
+  audio.playbackRate = Math.min(1.2, Math.max(0.8, rate / 0.94));
+  currentAudioEl = audio;
+  audio.play().catch(() => {
+    // Fallback if autoplay policy interferes
+  });
+}
+
 export function speakSpanish(text: string, enabled: boolean, rate = 0.94): void {
   if (!enabled || !text.trim()) return;
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  if (typeof window === 'undefined') return;
 
-  try {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    const voices = window.speechSynthesis.getVoices();
-    const preferredVoice =
-      voices.find((v) => v.lang.toLowerCase() === 'es-co') ||
-      voices.find((v) => v.lang.toLowerCase().startsWith('es-419')) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith('es-us')) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith('es'));
+  stopSpeaking();
+  const currentSeq = speakSeq;
+  const cleanText = text.trim();
 
-    if (preferredVoice) {
-      utterance.voice = preferredVoice;
-      utterance.lang = preferredVoice.lang;
-    } else {
-      utterance.lang = 'es-CO';
-    }
-
-    utterance.rate = rate;
-    utterance.pitch = 1.05;
-    window.speechSynthesis.speak(utterance);
-  } catch {
-    // Graceful fallback when speech synthesis is blocked
+  // If the user explicitly picked a local browser voice in ProfileModal, honor it
+  if (activePreferredVoiceName) {
+    speakWithBrowserFallback(cleanText, rate);
+    return;
   }
+
+  const cacheKey = cleanText;
+  const cachedUrl = clientWavCache.get(cacheKey);
+  if (cachedUrl) {
+    playAudioUrl(cachedUrl, rate, currentSeq);
+    return;
+  }
+
+  fetch('/api/tts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: cleanText, voiceName: 'Kore' }),
+  })
+    .then(async (res) => {
+      if (!res.ok) throw new Error('TTS request failed');
+      const data = (await res.json()) as { audioBase64?: string };
+      if (!data.audioBase64) throw new Error('No audio data');
+      const url = cacheWavBlobUrl(cacheKey, data.audioBase64);
+      playAudioUrl(url, rate, currentSeq);
+    })
+    .catch(() => {
+      if (currentSeq === speakSeq) {
+        speakWithBrowserFallback(cleanText, rate);
+      }
+    });
 }

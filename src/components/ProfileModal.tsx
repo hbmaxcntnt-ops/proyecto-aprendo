@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { Plus, Trash2, UserCheck, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Plus, Trash2, UserCheck, Volume2, X } from 'lucide-react';
 import { AgeFilter, KidProfile, MascotId } from '../types/aprendo';
+import { getAvailableSpanishVoices, setPreferredVoiceName, speakSpanish } from '../utils/audio';
 import { MASCOT_LABELS, MascotSvg } from './MascotSvg';
 
 interface ProfileModalProps {
@@ -11,6 +12,7 @@ interface ProfileModalProps {
   onSelectProfile: (id: string) => void;
   onCreateProfile: (name: string, mascot: MascotId, ageGroup: Exclude<AgeFilter, 'all'>) => void;
   onDeleteProfile: (id: string) => void;
+  onSelectVoiceName: (voiceName: string | undefined) => void;
 }
 
 const MASCOT_LIST: MascotId[] = ['buho', 'abeja', 'tortuga', 'leon', 'ballena', 'oso'];
@@ -23,12 +25,31 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onSelectProfile,
   onCreateProfile,
   onDeleteProfile,
+  onSelectVoiceName,
 }) => {
   const [newName, setNewName] = useState('');
   const [newMascot, setNewMascot] = useState<MascotId>('abeja');
   const [newAge, setNewAge] = useState<Exclude<AgeFilter, 'all'>>('7-8');
+  const [spanishVoices, setSpanishVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [cloudTtsReady, setCloudTtsReady] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setSpanishVoices(getAvailableSpanishVoices());
+    const handler = () => setSpanishVoices(getAvailableSpanishVoices());
+    window.speechSynthesis?.addEventListener?.('voiceschanged', handler);
+
+    fetch('/api/tts/status')
+      .then((r) => (r.ok ? r.json() : { configured: false }))
+      .then((data: { configured?: boolean }) => setCloudTtsReady(Boolean(data.configured)))
+      .catch(() => setCloudTtsReady(false));
+
+    return () => window.speechSynthesis?.removeEventListener?.('voiceschanged', handler);
+  }, [isOpen]);
 
   if (!isOpen) return null;
+
+  const activeProfile = profiles.find((p) => p.id === activeProfileId);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,6 +121,57 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </div>
             );
           })}
+        </div>
+
+        <div className="pt-4 border-t border-slate-200 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Voz de narración (Español Latino)</h3>
+              <p className="text-xs text-slate-500">
+                Usa la voz natural latinoamericana de Aprendo Kids o elige una voz de tu dispositivo.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                speakSpanish(
+                  `¡Hola ${activeProfile?.name || ''}! Bienvenidos a Aprendo Kids.`,
+                  true
+                )
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-800 cursor-pointer"
+            >
+              <Volume2 className="w-3.5 h-3.5 text-sky-600" />
+              Probar voz
+            </button>
+          </div>
+
+          <select
+            aria-label="Seleccionar voz en español"
+            value={activeProfile?.preferredVoiceName || ''}
+            onChange={(e) => {
+              const nextName = e.target.value || undefined;
+              setPreferredVoiceName(nextName);
+              onSelectVoiceName(nextName);
+            }}
+            className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+          >
+            <option value="">Voz Natural Latina (Recomendada)</option>
+            {spanishVoices.map((v) => (
+              <option key={v.name} value={v.name}>
+                {v.name} ({v.lang})
+              </option>
+            ))}
+          </select>
+
+          {cloudTtsReady === false && spanishVoices.length === 0 && (
+            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
+              Este navegador solo tiene voces locales en inglés y la voz en la nube no está activa aún.
+              Para escuchar español latino real, abre la app en <strong>Microsoft Edge</strong> o{' '}
+              <strong>Google Chrome</strong>, o instala el paquete de voz{' '}
+              <strong>Español (Colombia / México)</strong> en Configuración de Windows.
+            </p>
+          )}
         </div>
 
         <form onSubmit={handleSubmit} className="pt-4 border-t border-slate-200 space-y-4">
